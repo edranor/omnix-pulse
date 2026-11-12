@@ -1,0 +1,86 @@
+/*
+ * Copyright (C) 2026 Robert Scott
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package org.edranor.omnix_pulse.data
+
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.parameter
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpStatusCode
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.serialization.json.Json
+import kotlin.time.TimeSource
+
+class PulseApiClient(
+    private val client: HttpClient = createDefaultHttpClient(),
+) {
+    companion object {
+        fun createDefaultHttpClient(): HttpClient = HttpClient {
+            install(ContentNegotiation) {
+                json(Json {
+                    ignoreUnknownKeys = true
+                    coerceInputValues = true
+                    isLenient = true
+                })
+            }
+        }
+    }
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+        isLenient = true
+    }
+
+    suspend fun checkHealth(
+        baseUrl: String,
+        token: String,
+        forceRefresh: Boolean = false,
+    ): Result<Pair<HealthResponse, Long>> {
+        val cleanUrl = baseUrl.trim().removeSuffix("/")
+        val healthUrl = "$cleanUrl/api/v1/health"
+
+        val timeSource = TimeSource.Monotonic
+        val mark = timeSource.markNow()
+
+        return try {
+            val response = client.get(healthUrl) {
+                header("Authorization", "Bearer ${token.trim()}")
+                if (forceRefresh) {
+                    parameter("refresh", "true")
+                }
+            }
+
+            val elapsedMs = mark.elapsedNow().inWholeMilliseconds
+
+            if (response.status == HttpStatusCode.OK) {
+                val bodyText = response.bodyAsText()
+                val health = json.decodeFromString(HealthResponse.serializer(), bodyText)
+                Result.success(Pair(health, elapsedMs))
+            } else if (response.status == HttpStatusCode.Unauthorized) {
+                Result.failure(Exception("Unauthorized (401): Invalid API token."))
+            } else {
+                Result.failure(Exception("HTTP ${response.status.value}: ${response.status.description}"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+}

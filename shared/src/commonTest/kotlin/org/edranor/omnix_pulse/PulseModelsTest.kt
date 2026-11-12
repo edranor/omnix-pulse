@@ -1,0 +1,126 @@
+/*
+ * Copyright (C) 2026 Robert Scott
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package org.edranor.omnix_pulse
+
+import kotlinx.serialization.json.Json
+import org.edranor.omnix_pulse.data.HealthResponse
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+class PulseModelsTest {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+        isLenient = true
+    }
+
+    @Test
+    fun testDeserializeFullHealthResponse() {
+        val sampleJson = """
+            {
+              "status": "ok",
+              "healthStatus": "ok",
+              "service": "omnix-storefront",
+              "version": "1.0.0",
+              "timestamp": "2026-11-12T14:00:00Z",
+              "listingCount": 7962,
+              "metrics": {
+                "actionQueue": {
+                  "ordersReadyToDispatch": 3,
+                  "ordersAwaitingPayment": 2,
+                  "unreadInquiries": 1,
+                  "unacknowledgedEvents": 0,
+                  "pendingInvoiceRequests": 1,
+                  "totalActionRequired": 7
+                },
+                "shopFloor": {
+                  "activeCheckoutLocks": 1,
+                  "activeCollectorSessions": 14,
+                  "verifiedCollectors": 8,
+                  "soldLast30Days": 19,
+                  "abandonedCheckoutLocks": 2
+                },
+                "catalog": {
+                  "activeCount": 7962,
+                  "reservedCount": 5,
+                  "soldCount": 42,
+                  "endedCount": 1,
+                  "totalListedCount": 8010,
+                  "activeCatalogValue": 248950.0,
+                  "currency": "GBP",
+                  "listingsMissingImages": 0
+                },
+                "integrity": {
+                  "overallStatus": "ok",
+                  "email": {
+                    "status": "ok",
+                    "smtpConfigured": true,
+                    "failedCount": 0
+                  },
+                  "payments": {
+                    "stripeEnabled": true,
+                    "paypalEnabled": true,
+                    "invoiceEnabled": true,
+                    "anyMethodEnabled": true
+                  },
+                  "storage": {
+                    "imageCount": 7962,
+                    "imageBytes": 1250000000,
+                    "databaseBytes": 50000000,
+                    "totalStorageBytes": 1300000000,
+                    "totalStorageMb": 1239.7
+                  }
+                },
+                "topZeroSearches": [
+                  {
+                    "query": "1839 Una and the Lion 5 Sovereign",
+                    "count": 12,
+                    "lastSearchedAt": "2026-11-12T13:45:00Z"
+                  },
+                  {
+                    "query": "1933 Penny",
+                    "count": 8,
+                    "lastSearchedAt": "2026-11-12T12:30:00Z"
+                  }
+                ],
+                "cachedAt": "2026-11-12T13:59:50Z"
+              }
+            }
+        """.trimIndent()
+
+        val response = json.decodeFromString(HealthResponse.serializer(), sampleJson)
+        assertEquals("ok", response.status)
+        assertEquals("ok", response.healthStatus)
+        assertEquals(7962, response.listingCount)
+
+        val metrics = response.metrics
+        assertNotNull(metrics)
+        assertEquals(3, metrics.actionQueue.ordersReadyToDispatch)
+        assertEquals(1, metrics.actionQueue.unreadInquiries)
+        assertEquals(1, metrics.actionQueue.pendingInvoiceRequests)
+        assertEquals(1, metrics.shopFloor.activeCheckoutLocks)
+        assertEquals(14, metrics.shopFloor.activeCollectorSessions)
+        assertEquals(248950.0, metrics.catalog.activeCatalogValue)
+        assertEquals(2, metrics.topZeroSearches.size)
+        assertEquals("1839 Una and the Lion 5 Sovereign", metrics.topZeroSearches[0].query)
+        assertEquals(12, metrics.topZeroSearches[0].count)
+    }
+}

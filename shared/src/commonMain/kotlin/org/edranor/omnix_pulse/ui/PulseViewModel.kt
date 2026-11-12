@@ -1,0 +1,284 @@
+/*
+ * Copyright (C) 2026 Robert Scott
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package org.edranor.omnix_pulse.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.edranor.omnix_pulse.data.HealthResponse
+import org.edranor.omnix_pulse.data.PulseApiClient
+import org.edranor.omnix_pulse.data.PulseConfigRepository
+import org.edranor.omnix_pulse.data.StorefrontConnectionConfig
+import org.edranor.omnix_pulse.domain.PulseAlert
+import org.edranor.omnix_pulse.domain.PulseDiffEngine
+
+data class PulseUiState(
+    val activeConfig: StorefrontConnectionConfig? = null,
+    val configs: List<StorefrontConnectionConfig> = emptyList(),
+    val isPairingDialogOpen: Boolean = false,
+    val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
+    val health: HealthResponse? = null,
+    val lastPingMs: Long? = null,
+    val lastUpdatedText: String? = null,
+    val errorMessage: String? = null,
+    val alerts: List<PulseAlert> = emptyList(),
+    val isAutoPolling: Boolean = true,
+    val pollingIntervalSeconds: Int = 15,
+    val isTestingConnection: Boolean = false,
+    val testFeedback: String? = null,
+    val testIsSuccess: Boolean = false,
+)
+
+class PulseViewModel(
+    private val repository: PulseConfigRepository = PulseConfigRepository(),
+    private val apiClient: PulseApiClient = PulseApiClient(),
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(PulseUiState())
+    val uiState: StateFlow<PulseUiState> = _uiState.asStateFlow()
+
+    private var previousHealth: HealthResponse? = null
+    private var pollingJob: Job? = null
+
+    init {
+        loadData()
+    }
+
+    fun loadData() {
+        val configs = repository.getConfigs()
+        val active = repository.getActiveConfig()
+        val interval = repository.getPollingIntervalSeconds()
+
+        _uiState.update { current ->
+            current.copy(
+                configs = configs,
+                activeConfig = active,
+                pollingIntervalSeconds = interval,
+                isPairingDialogOpen = active == null,
+            )
+        }
+
+        if (active != null) {
+            refresh(forceRefresh = false)
+        }
+        startPollingLoop()
+    }
+
+    private fun startPollingLoop() {
+        pollingJob?.cancel()
+        pollingJob = viewModelScope.launch {
+            while (isActive) {
+                delay(_uiState.value.pollingIntervalSeconds * 1000L)
+                if (_uiState.value.isAutoPolling && _uiState.value.activeConfig != null) {
+                    refresh(forceRefresh = false, isBackground = true)
+                }
+            }
+        }
+    }
+
+    fun refresh(forceRefresh: Boolean = false, isBackground: Boolean = false) {
+        val config = _uiState.value.activeConfig ?: return
+        viewModelScope.launch {
+            if (!isBackground) {
+                _uiState.update { it.copy(isRefreshing = true, errorMessage = null) }
+            }
+
+            val result = apiClient.checkHealth(
+                baseUrl = config.url,
+                token = config.token,
+                forceRefresh = forceRefresh,
+            )
+
+            result.fold(
+                onSuccess = { (response, latencyMs) ->
+                    val newAlerts = PulseDiffEngine.computeAlerts(previousHealth, response)
+                    previousHealth = response
+
+                    val timeStr = formatCurrentTime()
+                    _uiState.update { current ->
+                        current.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            health = response,
+                            lastPingMs = latencyMs,
+                            lastUpdatedText = timeStr,
+                            errorMessage = null,
+                            alerts = (newAlerts + current.alerts).distinctBy { it.id }.take(10),
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update { current ->
+                        current.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            errorMessage = error.message ?: "Failed to connect to storefront.",
+                            lastPingMs = null,
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun openPairingDialog() {
+        _uiState.update { it.copy(isPairingDialogOpen = true, testFeedback = null) }
+    }
+
+    fun closePairingDialog() {
+        _uiState.update { it.copy(isPairingDialogOpen = false, testFeedback = null) }
+    }
+
+    fun saveStorefront(name: String, url: String, token: String) {
+        val cleanUrl = url.trim().removeSuffix("/")
+        val id = "store_${cleanUrl.hashCode()}_${name.hashCode()}"
+        val config = StorefrontConnectionConfig(
+            id = id,
+            name = name.ifBlank { "Omnix Storefront" },
+            url = cleanUrl,
+            token = token.trim(),
+            isDefault = true,
+        )
+        repository.saveConfig(config)
+        repository.setActiveConfigId(config.id)
+
+        val allConfigs = repository.getConfigs()
+        _uiState.update { current ->
+            current.copy(
+                configs = allConfigs,
+                activeConfig = config,
+                isPairingDialogOpen = false,
+                testFeedback = null,
+                health = null,
+            )
+        }
+        previousHealth = null
+        refresh(forceRefresh = true)
+    }
+
+    fun importQrPayload(jsonText: String): Boolean {
+        val payload = repository.parsePairingPayload(jsonText) ?: return false
+        val config = repository.importFromPairingPayload(payload)
+        val allConfigs = repository.getConfigs()
+
+        _uiState.update { current ->
+            current.copy(
+                configs = allConfigs,
+                activeConfig = config,
+                isPairingDialogOpen = false,
+                testFeedback = null,
+                health = null,
+            )
+        }
+        previousHealth = null
+        refresh(forceRefresh = true)
+        return true
+    }
+
+    fun selectStorefront(id: String) {
+        repository.setActiveConfigId(id)
+        val active = repository.getActiveConfig()
+        _uiState.update { current ->
+            current.copy(
+                activeConfig = active,
+                health = null,
+                lastPingMs = null,
+                errorMessage = null,
+            )
+        }
+        previousHealth = null
+        refresh(forceRefresh = true)
+    }
+
+    fun deleteStorefront(id: String) {
+        repository.removeConfig(id)
+        val allConfigs = repository.getConfigs()
+        val active = repository.getActiveConfig()
+
+        _uiState.update { current ->
+            current.copy(
+                configs = allConfigs,
+                activeConfig = active,
+                health = if (active == null) null else current.health,
+            )
+        }
+        if (active != null) {
+            refresh(forceRefresh = true)
+        }
+    }
+
+    fun testConnection(url: String, token: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isTestingConnection = true, testFeedback = null) }
+            val result = apiClient.checkHealth(baseUrl = url, token = token, forceRefresh = false)
+            result.fold(
+                onSuccess = { (health, latency) ->
+                    _uiState.update {
+                        it.copy(
+                            isTestingConnection = false,
+                            testIsSuccess = true,
+                            testFeedback = "Connected successfully in ${latency}ms (Status: ${health.healthStatus.uppercase()})",
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            isTestingConnection = false,
+                            testIsSuccess = false,
+                            testFeedback = "Connection Failed: ${error.message}",
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun toggleAutoPolling() {
+        val newAuto = !_uiState.value.isAutoPolling
+        _uiState.update { it.copy(isAutoPolling = newAuto) }
+    }
+
+    fun setPollingInterval(seconds: Int) {
+        repository.setPollingIntervalSeconds(seconds)
+        _uiState.update { it.copy(pollingIntervalSeconds = seconds) }
+        startPollingLoop()
+    }
+
+    fun dismissAlert(alertId: String) {
+        _uiState.update { current ->
+            current.copy(alerts = current.alerts.filterNot { it.id == alertId })
+        }
+    }
+
+    fun clearAllAlerts() {
+        _uiState.update { it.copy(alerts = emptyList()) }
+    }
+
+    private fun formatCurrentTime(): String {
+        return "Just now"
+    }
+}
