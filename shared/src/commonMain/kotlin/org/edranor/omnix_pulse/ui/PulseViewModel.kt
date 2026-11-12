@@ -62,6 +62,7 @@ class PulseViewModel(
 
     private var previousHealth: HealthResponse? = null
     private var pollingJob: Job? = null
+    private var consecutiveFailures = 0
 
     init {
         loadData()
@@ -114,6 +115,7 @@ class PulseViewModel(
 
             result.fold(
                 onSuccess = { (response, latencyMs) ->
+                    consecutiveFailures = 0
                     val newAlerts = PulseDiffEngine.computeAlerts(previousHealth, response)
                     previousHealth = response
 
@@ -131,12 +133,15 @@ class PulseViewModel(
                     }
                 },
                 onFailure = { error ->
+                    consecutiveFailures++
+                    // On background wake/poll, don't flash an error banner on a single transient glitch if we already have data
+                    val shouldShowError = !isBackground || consecutiveFailures >= 2 || _uiState.value.health == null
                     _uiState.update { current ->
                         current.copy(
                             isLoading = false,
                             isRefreshing = false,
-                            errorMessage = error.message ?: "Failed to connect to storefront.",
-                            lastPingMs = null,
+                            errorMessage = if (shouldShowError) (error.message ?: "Failed to connect to storefront.") else current.errorMessage,
+                            lastPingMs = if (shouldShowError) null else current.lastPingMs,
                         )
                     }
                 },

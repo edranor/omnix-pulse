@@ -56,6 +56,9 @@ class PulseModelsTest {
                   "activeCollectorSessions": 14,
                   "verifiedCollectors": 8,
                   "soldLast30Days": 19,
+                  "soldOrdersLast30Days": 19,
+                  "soldItemsLast30Days": 42,
+                  "soldRevenueLast30Days": 1420.50,
                   "abandonedCheckoutLocks": 2
                 },
                 "catalog": {
@@ -118,6 +121,9 @@ class PulseModelsTest {
         assertEquals(1, metrics.actionQueue.pendingInvoiceRequests)
         assertEquals(1, metrics.shopFloor.activeCheckoutLocks)
         assertEquals(14, metrics.shopFloor.activeCollectorSessions)
+        assertEquals(19, metrics.shopFloor.soldOrdersLast30Days)
+        assertEquals(42, metrics.shopFloor.soldItemsLast30Days)
+        assertEquals(1420.50, metrics.shopFloor.soldRevenueLast30Days)
         assertEquals(248950.0, metrics.catalog.activeCatalogValue)
         assertEquals(2, metrics.topZeroSearches.size)
         assertEquals("1839 Una and the Lion 5 Sovereign", metrics.topZeroSearches[0].query)

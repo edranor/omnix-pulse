@@ -18,6 +18,7 @@
 package org.edranor.omnix_pulse.data
 
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -25,6 +26,7 @@ import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlin.time.TimeSource
 
@@ -40,6 +42,11 @@ class PulseApiClient(
                     isLenient = true
                 })
             }
+            install(HttpTimeout) {
+                requestTimeoutMillis = 10_000L
+                connectTimeoutMillis = 8_000L
+                socketTimeoutMillis = 8_000L
+            }
         }
     }
 
@@ -50,6 +57,25 @@ class PulseApiClient(
     }
 
     suspend fun checkHealth(
+        baseUrl: String,
+        token: String,
+        forceRefresh: Boolean = false,
+    ): Result<Pair<HealthResponse, Long>> {
+        var lastError: Exception? = null
+        for (attempt in 0..1) {
+            val result = executeCheckHealth(baseUrl, token, forceRefresh)
+            if (result.isSuccess) return result
+            val ex = result.exceptionOrNull() as? Exception ?: Exception("Unknown error")
+            if (ex.message?.contains("Unauthorized") == true) return result
+            lastError = ex
+            if (attempt == 0) {
+                delay(1200L)
+            }
+        }
+        return Result.failure(lastError ?: Exception("Connection failed"))
+    }
+
+    private suspend fun executeCheckHealth(
         baseUrl: String,
         token: String,
         forceRefresh: Boolean = false,

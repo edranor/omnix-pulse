@@ -444,7 +444,7 @@ fun PulseDashboardScreen(
 
                     Row(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Active Shoppers (30m)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Active (30m)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(
                                 text = "${shopFloor?.activeCollectorSessions ?: 0}",
                                 fontSize = 17.sp,
@@ -453,7 +453,7 @@ fun PulseDashboardScreen(
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Verified Collectors", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Verified Users", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(
                                 text = "${shopFloor?.verifiedCollectors ?: 0}",
                                 fontSize = 17.sp,
@@ -463,11 +463,32 @@ fun PulseDashboardScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Sold (30d)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val ordersSold = shopFloor?.soldOrdersLast30Days?.takeIf { it > 0 }
+                                ?: shopFloor?.soldLast30Days ?: 0
+                            val itemsSold = shopFloor?.soldItemsLast30Days?.takeIf { it > 0 }
+                                ?: catalog?.soldCount ?: 0
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column {
+                                    Text("Orders", fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, color = PulseGreen)
+                                    Text("Items", fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, color = PulseGreen)
+                                }
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Column {
+                                    Text(":", fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, color = PulseGreen)
+                                    Text(":", fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, color = PulseGreen)
+                                }
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text("$ordersSold", fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, color = PulseGreen)
+                                    Text("$itemsSold", fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, color = PulseGreen)
+                                }
+                            }
+                            val revenue = shopFloor?.soldRevenueLast30Days ?: 0.0
+                            val currencySym = if (catalog?.currency == "GBP") "£" else if (catalog?.currency == "EUR") "€" else "$"
                             Text(
-                                text = "${shopFloor?.soldLast30Days ?: 0}",
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = PulseGreen,
+                                text = "Rev: ${formatAmount(revenue, currencySym)}",
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.outline,
                             )
                         }
                     }
