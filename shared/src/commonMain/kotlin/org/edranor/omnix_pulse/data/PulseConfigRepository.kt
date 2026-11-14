@@ -98,10 +98,26 @@ class PulseConfigRepository(
     fun parsePairingPayload(payloadJson: String): PulsePairingPayload? {
         val trimmed = payloadJson.trim()
         return try {
-            json.decodeFromString(PulsePairingPayload.serializer(), trimmed)
+            val parsed = json.decodeFromString(PulsePairingPayload.serializer(), trimmed)
+            if (parsed.url.isBlank() || parsed.token.isBlank()) null else parsed
         } catch (_: Exception) {
             null
         }
+    }
+
+    fun validatePairingPayload(payloadJson: String): Result<PulsePairingPayload> {
+        val payload = parsePairingPayload(payloadJson)
+            ?: return Result.failure(
+                IllegalArgumentException("Invalid QR code JSON format. Please verify the copied string."),
+            )
+        if (PulseApiClient.isStorefrontAdminToken(payload.token)) {
+            return Result.failure(
+                IllegalArgumentException(
+                    "This QR payload contains a Storefront admin key (omnix_sk_...). Generate a Pulse pairing QR code from BackOffice Settings -> Pair Omnix Pulse App.",
+                ),
+            )
+        }
+        return Result.success(payload)
     }
 
     fun importFromPairingPayload(payload: PulsePairingPayload): StorefrontConnectionConfig {

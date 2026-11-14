@@ -54,7 +54,7 @@ fun App(
                     state = state,
                     onDismiss = { viewModel.closePairingDialog() },
                     onSaveStorefront = { name, url, token -> viewModel.saveStorefront(name, url, token) },
-                    onImportPayload = { viewModel.importQrPayload(it) },
+                    onImportPayload = { viewModel.validateAndImportQrPayload(it) },
                     onSelectStorefront = { viewModel.selectStorefront(it) },
                     onDeleteStorefront = { viewModel.deleteStorefront(it) },
                     onTestConnection = { url, token -> viewModel.testConnection(url, token) },

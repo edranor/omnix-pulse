@@ -18,12 +18,14 @@
 package org.edranor.omnix_pulse.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,6 +58,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -63,6 +66,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -245,6 +249,8 @@ fun PulseDashboardScreen(
 
             // Error Banner (if offline or error)
             if (state.errorMessage != null) {
+                val isAuthError = state.errorMessage.contains("Unauthorized", ignoreCase = true) ||
+                    state.errorMessage.contains("Storefront API Key", ignoreCase = true)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -257,8 +263,26 @@ fun PulseDashboardScreen(
                         Icon(Icons.Outlined.Warning, contentDescription = null, tint = PulseRed, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Connection Error", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = PulseRed)
+                            Text(
+                                text = if (isAuthError) "Authentication Required" else "Connection Error",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                color = PulseRed,
+                            )
                             Text(state.errorMessage, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                        if (isAuthError) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            OutlinedButton(
+                                onClick = onOpenPairing,
+                                shape = RoundedCornerShape(6.dp),
+                                border = BorderStroke(1.dp, PulseRed.copy(alpha = 0.6f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = PulseRed),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.height(30.dp),
+                            ) {
+                                Text("Re-Pair", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }

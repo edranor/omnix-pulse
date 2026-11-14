@@ -18,11 +18,13 @@
 package org.edranor.omnix_pulse
 
 import org.edranor.omnix_pulse.data.InMemoryKeyValueStorage
+import org.edranor.omnix_pulse.data.PulseApiClient
 import org.edranor.omnix_pulse.data.PulseConfigRepository
 import org.edranor.omnix_pulse.data.StorefrontConnectionConfig
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -80,7 +82,7 @@ class PulseConfigRepositoryTest {
               "v": 1,
               "name": "Coins on a Budget",
               "url": "https://omnix.rwscott.co.uk",
-              "token": "sk_pulse_live_test_token"
+              "token": "omnix_pk_live_test_token"
             }
         """.trimIndent()
 
@@ -89,7 +91,10 @@ class PulseConfigRepositoryTest {
         assertEquals(1, payload.v)
         assertEquals("Coins on a Budget", payload.name)
         assertEquals("https://omnix.rwscott.co.uk", payload.url)
-        assertEquals("sk_pulse_live_test_token", payload.token)
+        assertEquals("omnix_pk_live_test_token", payload.token)
+
+        assertNull(repository.parsePairingPayload("""{"v":1,"name":"Shop","url":"","token":"omnix_pk_123"}"""))
+        assertNull(repository.parsePairingPayload("""{"v":1,"name":"Shop","url":"https://omnix.rwscott.co.uk","token":"   "}"""))
 
         val config = repository.importFromPairingPayload(payload)
         assertEquals("Coins on a Budget", config.name)
@@ -98,6 +103,37 @@ class PulseConfigRepositoryTest {
         val active = repository.getActiveConfig()
         assertNotNull(active)
         assertEquals(config.id, active.id)
+    }
+
+    @Test
+    fun testRejectsStorefrontAdminKeyInPulse() {
+        assertTrue(PulseApiClient.isStorefrontAdminToken("omnix_sk_abc123"))
+        assertTrue(PulseApiClient.isStorefrontAdminToken("  OMNIX_SK_ABC123  "))
+        assertFalse(PulseApiClient.isStorefrontAdminToken("omnix_pk_abc123"))
+
+        val adminQr = """
+            {
+              "v": 1,
+              "name": "Coins on a Budget",
+              "url": "https://omnix.rwscott.co.uk",
+              "token": "omnix_sk_admin_secret_key"
+            }
+        """.trimIndent()
+        val rejected = repository.validatePairingPayload(adminQr)
+        assertTrue(rejected.isFailure)
+        assertTrue(rejected.exceptionOrNull()?.message?.contains("Storefront admin key") == true)
+
+        val pulseQr = """
+            {
+              "v": 1,
+              "name": "Coins on a Budget",
+              "url": "https://omnix.rwscott.co.uk",
+              "token": "omnix_pk_read_only_key"
+            }
+        """.trimIndent()
+        val accepted = repository.validatePairingPayload(pulseQr)
+        assertTrue(accepted.isSuccess)
+        assertEquals("omnix_pk_read_only_key", accepted.getOrNull()?.token)
     }
 
     @Test

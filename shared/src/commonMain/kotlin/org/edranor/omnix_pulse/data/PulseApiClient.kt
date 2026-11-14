@@ -34,6 +34,9 @@ class PulseApiClient(
     private val client: HttpClient = createDefaultHttpClient(),
 ) {
     companion object {
+        fun isStorefrontAdminToken(token: String): Boolean =
+            token.trim().startsWith("omnix_sk_", ignoreCase = true)
+
         fun createDefaultHttpClient(): HttpClient = HttpClient {
             install(ContentNegotiation) {
                 json(Json {
@@ -61,12 +64,26 @@ class PulseApiClient(
         token: String,
         forceRefresh: Boolean = false,
     ): Result<Pair<HealthResponse, Long>> {
+        if (isStorefrontAdminToken(token)) {
+            return Result.failure(
+                IllegalArgumentException(
+                    "Storefront API Key (omnix_sk_...) cannot be used in Omnix Pulse. Use the read-only Omnix Pulse API Key (omnix_pk_...) or re-pair via BackOffice QR code.",
+                ),
+            )
+        }
         var lastError: Exception? = null
         for (attempt in 0..1) {
             val result = executeCheckHealth(baseUrl, token, forceRefresh)
             if (result.isSuccess) return result
             val ex = result.exceptionOrNull() as? Exception ?: Exception("Unknown error")
-            if (ex.message?.contains("Unauthorized") == true) return result
+            val msg = ex.message.orEmpty()
+            if (msg.contains("Unauthorized") ||
+                msg.contains("Storefront API Key") ||
+                msg.contains("HTTP 404") ||
+                msg.contains("HTTP 503")
+            ) {
+                return result
+            }
             lastError = ex
             if (attempt == 0) {
                 delay(1200L)
@@ -81,7 +98,7 @@ class PulseApiClient(
         forceRefresh: Boolean = false,
     ): Result<Pair<HealthResponse, Long>> {
         val cleanUrl = baseUrl.trim().removeSuffix("/")
-        val healthUrl = "$cleanUrl/api/v1/health"
+        val healthUrl = "$cleanUrl/api/v1/pulse/health"
 
         val timeSource = TimeSource.Monotonic
         val mark = timeSource.markNow()
@@ -96,14 +113,22 @@ class PulseApiClient(
 
             val elapsedMs = mark.elapsedNow().inWholeMilliseconds
 
-            if (response.status == HttpStatusCode.OK) {
-                val bodyText = response.bodyAsText()
-                val health = json.decodeFromString(HealthResponse.serializer(), bodyText)
-                Result.success(Pair(health, elapsedMs))
-            } else if (response.status == HttpStatusCode.Unauthorized) {
-                Result.failure(Exception("Unauthorized (401): Invalid API token."))
-            } else {
-                Result.failure(Exception("HTTP ${response.status.value}: ${response.status.description}"))
+            when (response.status) {
+                HttpStatusCode.OK -> {
+                    val bodyText = response.bodyAsText()
+                    val health = json.decodeFromString(HealthResponse.serializer(), bodyText)
+                    Result.success(Pair(health, elapsedMs))
+                }
+                HttpStatusCode.Unauthorized -> Result.failure(
+                    Exception("Unauthorized (401): Invalid or rotated Omnix Pulse API Key. Tap Settings to re-pair with BackOffice."),
+                )
+                HttpStatusCode.NotFound -> Result.failure(
+                    Exception("HTTP 404: Pulse telemetry endpoint (/api/v1/pulse/health) not found — please update Omnix Storefront."),
+                )
+                HttpStatusCode.ServiceUnavailable -> Result.failure(
+                    Exception("HTTP 503: Omnix Pulse API Key is not provisioned on Storefront yet. Open BackOffice Settings to generate one."),
+                )
+                else -> Result.failure(Exception("HTTP ${response.status.value}: ${response.status.description}"))
             }
         } catch (e: Exception) {
             Result.failure(e)

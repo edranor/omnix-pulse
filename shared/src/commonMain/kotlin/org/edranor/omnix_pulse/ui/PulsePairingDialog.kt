@@ -80,7 +80,7 @@ fun PulsePairingDialog(
     state: PulseUiState,
     onDismiss: () -> Unit,
     onSaveStorefront: (name: String, url: String, token: String) -> Unit,
-    onImportPayload: (jsonText: String) -> Boolean,
+    onImportPayload: (jsonText: String) -> String?,
     onSelectStorefront: (id: String) -> Unit,
     onDeleteStorefront: (id: String) -> Unit,
     onTestConnection: (url: String, token: String) -> Unit,
@@ -184,10 +184,7 @@ fun PulsePairingDialog(
                         Button(
                             onClick = {
                                 if (rawJsonInput.isNotBlank()) {
-                                    val ok = onImportPayload(rawJsonInput)
-                                    if (!ok) {
-                                        parseError = "Invalid QR code JSON format. Please verify the copied string."
-                                    }
+                                    parseError = onImportPayload(rawJsonInput)
                                 }
                             },
                             enabled = rawJsonInput.isNotBlank(),
@@ -232,7 +229,8 @@ fun PulsePairingDialog(
                 OutlinedTextField(
                     value = tokenInput,
                     onValueChange = { tokenInput = it },
-                    label = { Text("Bearer API Token (PULSE_API_KEY or OMNIX_API_KEY)", fontSize = 12.sp) },
+                    label = { Text("Omnix Pulse API Key", fontSize = 12.sp) },
+                    placeholder = { Text("omnix_pk_...", fontSize = 12.sp) },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),

@@ -134,8 +134,10 @@ class PulseViewModel(
                 },
                 onFailure = { error ->
                     consecutiveFailures++
-                    // On background wake/poll, don't flash an error banner on a single transient glitch if we already have data
-                    val shouldShowError = !isBackground || consecutiveFailures >= 2 || _uiState.value.health == null
+                    val isAuthError = error.message?.contains("Unauthorized", ignoreCase = true) == true ||
+                        error.message?.contains("Storefront API Key", ignoreCase = true) == true
+                    // On background wake/poll, don't flash an error banner on a single transient glitch unless authentication failed
+                    val shouldShowError = !isBackground || isAuthError || consecutiveFailures >= 2 || _uiState.value.health == null
                     _uiState.update { current ->
                         current.copy(
                             isLoading = false,
@@ -158,6 +160,15 @@ class PulseViewModel(
     }
 
     fun saveStorefront(name: String, url: String, token: String) {
+        if (PulseApiClient.isStorefrontAdminToken(token)) {
+            _uiState.update {
+                it.copy(
+                    testIsSuccess = false,
+                    testFeedback = "Storefront API Key (omnix_sk_...) cannot be used in Omnix Pulse. Enter the read-only Omnix Pulse API Key (omnix_pk_...).",
+                )
+            }
+            return
+        }
         val cleanUrl = url.trim().removeSuffix("/")
         val id = "store_${cleanUrl.hashCode()}_${name.hashCode()}"
         val config = StorefrontConnectionConfig(
@@ -178,14 +189,18 @@ class PulseViewModel(
                 isPairingDialogOpen = false,
                 testFeedback = null,
                 health = null,
+                errorMessage = null,
             )
         }
         previousHealth = null
         refresh(forceRefresh = true)
     }
 
-    fun importQrPayload(jsonText: String): Boolean {
-        val payload = repository.parsePairingPayload(jsonText) ?: return false
+    fun validateAndImportQrPayload(jsonText: String): String? {
+        val validation = repository.validatePairingPayload(jsonText)
+        val payload = validation.getOrElse { error ->
+            return error.message ?: "Invalid QR code JSON format. Please verify the copied string."
+        }
         val config = repository.importFromPairingPayload(payload)
         val allConfigs = repository.getConfigs()
 
@@ -196,12 +211,15 @@ class PulseViewModel(
                 isPairingDialogOpen = false,
                 testFeedback = null,
                 health = null,
+                errorMessage = null,
             )
         }
         previousHealth = null
         refresh(forceRefresh = true)
-        return true
+        return null
     }
+
+    fun importQrPayload(jsonText: String): Boolean = validateAndImportQrPayload(jsonText) == null
 
     fun selectStorefront(id: String) {
         repository.setActiveConfigId(id)
