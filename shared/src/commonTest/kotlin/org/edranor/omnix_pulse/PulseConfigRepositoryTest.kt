@@ -147,4 +147,31 @@ class PulseConfigRepositoryTest {
         repository.setPollingIntervalSeconds(1000)
         assertEquals(15, repository.getPollingIntervalSeconds())
     }
+
+    @Test
+    fun testParseAndValidateOmnixPulseDeepLinkUri() {
+        val uri =
+            "omnixpulse://pair?v=1&name=Coins+on+a+Budget&url=https%3A%2F%2Fomnix.rwscott.co.uk&token=omnix_pk_live_12345"
+        val parsed = repository.parsePairingPayload(uri)
+        assertNotNull(parsed)
+        assertEquals(1, parsed.v)
+        assertEquals("Coins on a Budget", parsed.name)
+        assertEquals("https://omnix.rwscott.co.uk", parsed.url)
+        assertEquals("omnix_pk_live_12345", parsed.token)
+
+        val validated = repository.validatePairingPayload(uri)
+        assertTrue(validated.isSuccess)
+
+        val utf8Uri =
+            "omnixpulse://pair?v=1&name=Coins+%26+Medals+%C2%A3&url=https%3A%2F%2Fomnix.rwscott.co.uk&token=omnix_pk_utf8"
+        val utf8Parsed = repository.parsePairingPayload(utf8Uri)
+        assertNotNull(utf8Parsed)
+        assertEquals("Coins & Medals £", utf8Parsed.name)
+
+        val adminUri =
+            "omnixpulse://pair?v=1&name=Coins+on+a+Budget&url=https%3A%2F%2Fomnix.rwscott.co.uk&token=omnix_sk_admin_123"
+        val rejected = repository.validatePairingPayload(adminUri)
+        assertTrue(rejected.isFailure)
+        assertTrue(rejected.exceptionOrNull()?.message?.contains("Storefront admin key") == true)
+    }
 }

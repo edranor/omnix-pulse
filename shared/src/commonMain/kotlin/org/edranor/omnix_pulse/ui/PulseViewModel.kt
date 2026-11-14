@@ -33,11 +33,13 @@ import org.edranor.omnix_pulse.data.PulseConfigRepository
 import org.edranor.omnix_pulse.data.StorefrontConnectionConfig
 import org.edranor.omnix_pulse.domain.PulseAlert
 import org.edranor.omnix_pulse.domain.PulseDiffEngine
+import org.edranor.omnix_pulse.platform.DeepLinkBridge
 
 data class PulseUiState(
     val activeConfig: StorefrontConnectionConfig? = null,
     val configs: List<StorefrontConnectionConfig> = emptyList(),
     val isPairingDialogOpen: Boolean = false,
+    val pairingError: String? = null,
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
     val health: HealthResponse? = null,
@@ -66,6 +68,17 @@ class PulseViewModel(
 
     init {
         loadData()
+        viewModelScope.launch {
+            DeepLinkBridge.pendingPayload.collect { payload ->
+                if (!payload.isNullOrBlank()) {
+                    DeepLinkBridge.consume()
+                    val err = validateAndImportQrPayload(payload)
+                    if (err != null) {
+                        _uiState.update { it.copy(isPairingDialogOpen = true, pairingError = err) }
+                    }
+                }
+            }
+        }
     }
 
     fun loadData() {
@@ -152,11 +165,11 @@ class PulseViewModel(
     }
 
     fun openPairingDialog() {
-        _uiState.update { it.copy(isPairingDialogOpen = true, testFeedback = null) }
+        _uiState.update { it.copy(isPairingDialogOpen = true, pairingError = null, testFeedback = null) }
     }
 
     fun closePairingDialog() {
-        _uiState.update { it.copy(isPairingDialogOpen = false, testFeedback = null) }
+        _uiState.update { it.copy(isPairingDialogOpen = false, pairingError = null, testFeedback = null) }
     }
 
     fun saveStorefront(name: String, url: String, token: String) {
@@ -187,6 +200,7 @@ class PulseViewModel(
                 configs = allConfigs,
                 activeConfig = config,
                 isPairingDialogOpen = false,
+                pairingError = null,
                 testFeedback = null,
                 health = null,
                 errorMessage = null,
@@ -199,7 +213,7 @@ class PulseViewModel(
     fun validateAndImportQrPayload(jsonText: String): String? {
         val validation = repository.validatePairingPayload(jsonText)
         val payload = validation.getOrElse { error ->
-            return error.message ?: "Invalid QR code JSON format. Please verify the copied string."
+            return error.message ?: "Invalid pairing QR code or link. Scan the QR code from BackOffice Settings -> Pair Omnix Pulse App."
         }
         val config = repository.importFromPairingPayload(payload)
         val allConfigs = repository.getConfigs()
@@ -209,6 +223,7 @@ class PulseViewModel(
                 configs = allConfigs,
                 activeConfig = config,
                 isPairingDialogOpen = false,
+                pairingError = null,
                 testFeedback = null,
                 health = null,
                 errorMessage = null,

@@ -23,6 +23,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.QrCodeScanner
@@ -70,6 +72,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import org.edranor.omnix_pulse.platform.PlatformQrScannerDialog
+import org.edranor.omnix_pulse.platform.isInAppQrScannerSupported
 import org.edranor.omnix_pulse.theme.PulseBlue
 import org.edranor.omnix_pulse.theme.PulseGreen
 import org.edranor.omnix_pulse.theme.PulseNavy
@@ -90,7 +94,10 @@ fun PulsePairingDialog(
     var nameInput by remember(state.activeConfig) { mutableStateOf(state.activeConfig?.name ?: "Omnix Storefront") }
     var urlInput by remember(state.activeConfig) { mutableStateOf(state.activeConfig?.url ?: "https://omnix.rwscott.co.uk") }
     var tokenInput by remember(state.activeConfig) { mutableStateOf(state.activeConfig?.token ?: "") }
-    var parseError by remember { mutableStateOf<String?>(null) }
+    var parseError by remember(state.pairingError) { mutableStateOf(state.pairingError) }
+    var isQrScannerOpen by remember { mutableStateOf(false) }
+    var showPasteBox by remember { mutableStateOf(false) }
+    val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -141,7 +148,7 @@ fun PulsePairingDialog(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Section 1: Quick QR Code JSON Importer
+                // Section 1: Quick Pair with BackOffice
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -154,45 +161,101 @@ fun PulsePairingDialog(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, tint = PulseNavy, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Pair with BackOffice QR Payload", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = PulseNavy)
+                            Text("Quick Pair with BackOffice", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = PulseNavy)
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Paste the QR JSON string copied from BackOffice Settings:",
+                            text = if (isInAppQrScannerSupported) {
+                                "1. In BackOffice, open Settings -> Connectivity -> Pair Omnix Pulse App.\n2. Tap Scan QR Code below and point your camera at the screen:"
+                            } else {
+                                "1. In BackOffice, open Settings -> Connectivity -> Pair Omnix Pulse App.\n2. Scan the QR code with the iPhone Camera app and tap 'Open in Omnix Pulse', or paste the pairing link below:"
+                            },
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = rawJsonInput,
-                            onValueChange = {
-                                rawJsonInput = it
-                                parseError = null
-                            },
-                            placeholder = { Text("""{"v":1,"name":"...","url":"...","token":"..."}""", fontSize = 11.sp) },
-                            modifier = Modifier.fillMaxWidth().height(64.dp),
-                            shape = RoundedCornerShape(8.dp),
-                            singleLine = true,
-                        )
+                        Spacer(modifier = Modifier.height(10.dp))
 
-                        if (parseError != null) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(parseError ?: "", color = PulseRed, fontSize = 11.sp)
+                        if (isInAppQrScannerSupported) {
+                            Button(
+                                onClick = {
+                                    parseError = null
+                                    isQrScannerOpen = true
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = PulseNavy),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Scan QR Code", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
                         }
 
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Button(
-                            onClick = {
-                                if (rawJsonInput.isNotBlank()) {
-                                    parseError = onImportPayload(rawJsonInput)
-                                }
-                            },
-                            enabled = rawJsonInput.isNotBlank(),
-                            shape = RoundedCornerShape(6.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = PulseNavy),
-                            modifier = Modifier.align(Alignment.End),
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("Import & Connect", fontSize = 12.sp)
+                            OutlinedButton(
+                                onClick = {
+                                    val clipText = clipboardManager.getText()?.text?.trim().orEmpty()
+                                    if (clipText.isBlank()) {
+                                        parseError = "Clipboard is empty. Copy the pairing link or QR text first."
+                                    } else {
+                                        parseError = onImportPayload(clipText)
+                                    }
+                                },
+                                shape = RoundedCornerShape(6.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(Icons.Outlined.ContentPaste, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text("Paste from Clipboard", fontSize = 11.sp)
+                            }
+
+                            OutlinedButton(
+                                onClick = { showPasteBox = !showPasteBox },
+                                shape = RoundedCornerShape(6.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            ) {
+                                Text(if (showPasteBox) "Hide text box" else "Paste text...", fontSize = 11.sp)
+                            }
+                        }
+
+                        if (showPasteBox || !isInAppQrScannerSupported) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedTextField(
+                                value = rawJsonInput,
+                                onValueChange = {
+                                    rawJsonInput = it
+                                    parseError = null
+                                },
+                                placeholder = { Text("""omnixpulse://pair?... or {"v":1,...}""", fontSize = 11.sp) },
+                                modifier = Modifier.fillMaxWidth().height(64.dp),
+                                shape = RoundedCornerShape(8.dp),
+                                singleLine = true,
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Button(
+                                onClick = {
+                                    if (rawJsonInput.isNotBlank()) {
+                                        parseError = onImportPayload(rawJsonInput)
+                                    }
+                                },
+                                enabled = rawJsonInput.isNotBlank(),
+                                shape = RoundedCornerShape(6.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = PulseNavy),
+                                modifier = Modifier.align(Alignment.End),
+                            ) {
+                                Text("Import & Connect", fontSize = 12.sp)
+                            }
+                        }
+
+                        if (parseError != null) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(parseError ?: "", color = PulseRed, fontSize = 11.sp)
                         }
                     }
                 }
@@ -378,5 +441,15 @@ fun PulsePairingDialog(
                 }
             }
         }
+    }
+
+    if (isQrScannerOpen) {
+        PlatformQrScannerDialog(
+            onQrCodeScanned = { scanned ->
+                isQrScannerOpen = false
+                parseError = onImportPayload(scanned)
+            },
+            onDismiss = { isQrScannerOpen = false },
+        )
     }
 }

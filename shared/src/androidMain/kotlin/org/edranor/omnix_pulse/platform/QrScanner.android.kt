@@ -1,0 +1,542 @@
+/*
+ * Copyright (C) 2026 Robert Scott
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package org.edranor.omnix_pulse.platform
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.ImageFormat
+import android.graphics.SurfaceTexture
+import android.hardware.camera2.CameraCaptureSession
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraDevice
+import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CameraMetadata
+import android.hardware.camera2.CaptureRequest
+import android.media.Image
+import android.media.ImageReader
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.util.Size
+import android.view.Surface
+import android.view.TextureView
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.MultiFormatReader
+import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.ReaderException
+import com.google.zxing.common.HybridBinarizer
+import org.edranor.omnix_pulse.theme.PulseNavy
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
+
+actual val isInAppQrScannerSupported: Boolean = true
+
+@Composable
+actual fun PlatformQrScannerDialog(
+    onQrCodeScanned: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    var hasPermission by remember {
+        mutableStateOf(
+            context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    var cameraError by remember { mutableStateOf<String?>(null) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        hasPermission = granted
+    }
+
+    LaunchedEffect(Unit) {
+        if (!hasPermission) {
+            permissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(0.92f),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.CameraAlt, contentDescription = null, tint = PulseNavy, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Scan BackOffice QR Code", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = PulseNavy)
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Outlined.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                if (!hasPermission) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = "Camera access is needed to scan the BackOffice pairing QR code.",
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton(onClick = onDismiss) {
+                                Text("Cancel", fontSize = 12.sp)
+                            }
+                            Button(
+                                onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                                colors = ButtonDefaults.buttonColors(containerColor = PulseNavy),
+                            ) {
+                                Text("Grant Camera Access", fontSize = 12.sp)
+                            }
+                        }
+                    }
+                } else {
+                    val holder = remember { CameraScannerHolder() }
+                    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+
+                    DisposableEffect(Unit) {
+                        onDispose {
+                            holder.close()
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(340.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.Black),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { viewContext ->
+                                TextureView(viewContext).apply {
+                                    surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                                        override fun onSurfaceTextureAvailable(
+                                            surfaceTexture: SurfaceTexture,
+                                            width: Int,
+                                            height: Int,
+                                        ) {
+                                            startCameraQrScanner(
+                                                context = viewContext,
+                                                surfaceTexture = surfaceTexture,
+                                                holder = holder,
+                                                mainHandler = mainHandler,
+                                                onQrCodeScanned = onQrCodeScanned,
+                                                onError = { cameraError = it },
+                                            )
+                                        }
+
+                                        override fun onSurfaceTextureSizeChanged(
+                                            surfaceTexture: SurfaceTexture,
+                                            width: Int,
+                                            height: Int,
+                                        ) = Unit
+
+                                        override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
+                                            holder.close()
+                                            return true
+                                        }
+
+                                        override fun onSurfaceTextureUpdated(surfaceTexture: SurfaceTexture) = Unit
+                                    }
+                                }
+                            },
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .size(210.dp)
+                                .border(2.5.dp, Color.White.copy(alpha = 0.9f), RoundedCornerShape(16.dp)),
+                        )
+
+                        if (cameraError != null) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(12.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color.Black.copy(alpha = 0.75f))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    text = cameraError ?: "",
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Point your camera at the QR code in BackOffice",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.align(Alignment.End),
+                    ) {
+                        Text("Cancel", fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private class CameraScannerHolder {
+    val lock = Any()
+    var captureSession: CameraCaptureSession? = null
+    var cameraDevice: CameraDevice? = null
+    var imageReader: ImageReader? = null
+    var previewSurface: Surface? = null
+    var handlerThread: HandlerThread? = null
+    var isClosed = false
+
+    fun close() {
+        synchronized(lock) {
+            isClosed = true
+            try {
+                captureSession?.close()
+            } catch (_: Exception) {
+            }
+            captureSession = null
+
+            try {
+                cameraDevice?.close()
+            } catch (_: Exception) {
+            }
+            cameraDevice = null
+
+            try {
+                imageReader?.close()
+            } catch (_: Exception) {
+            }
+            imageReader = null
+
+            try {
+                previewSurface?.release()
+            } catch (_: Exception) {
+            }
+            previewSurface = null
+
+            try {
+                handlerThread?.quitSafely()
+            } catch (_: Exception) {
+            }
+            handlerThread = null
+        }
+    }
+}
+
+@SuppressLint("MissingPermission")
+private fun startCameraQrScanner(
+    context: Context,
+    surfaceTexture: SurfaceTexture,
+    holder: CameraScannerHolder,
+    mainHandler: Handler,
+    onQrCodeScanned: (String) -> Unit,
+    onError: (String) -> Unit,
+) {
+    try {
+        val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+        val cameraId = manager.cameraIdList.firstOrNull { id ->
+            val facing = manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING)
+            facing == CameraCharacteristics.LENS_FACING_BACK
+        } ?: manager.cameraIdList.firstOrNull()
+
+        if (cameraId == null) {
+            mainHandler.post { onError("No camera available on this device.") }
+            return
+        }
+
+        val characteristics = manager.getCameraCharacteristics(cameraId)
+        val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+        val previewSize = chooseTargetSize(map?.getOutputSizes(SurfaceTexture::class.java))
+        val analysisSize = chooseTargetSize(map?.getOutputSizes(ImageFormat.YUV_420_888))
+
+        val thread = HandlerThread("OmnixPulseQrScanner").apply { start() }
+        val backgroundHandler = Handler(thread.looper)
+
+        val reader = MultiFormatReader().apply {
+            setHints(
+                mapOf(
+                    DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
+                    DecodeHintType.TRY_HARDER to true,
+                ),
+            )
+        }
+        val hasDelivered = AtomicBoolean(false)
+
+        val imageReader = ImageReader.newInstance(
+            analysisSize.width,
+            analysisSize.height,
+            ImageFormat.YUV_420_888,
+            2,
+        )
+
+        imageReader.setOnImageAvailableListener({ ir ->
+            val image = try {
+                ir.acquireLatestImage()
+            } catch (_: Exception) {
+                null
+            } ?: return@setOnImageAvailableListener
+
+            try {
+                if (hasDelivered.get()) return@setOnImageAvailableListener
+                val decoded = decodeQrFromYuvImage(image, reader)
+                if (!decoded.isNullOrBlank() && hasDelivered.compareAndSet(false, true)) {
+                    mainHandler.post { onQrCodeScanned(decoded) }
+                }
+            } finally {
+                reader.reset()
+                image.close()
+            }
+        }, backgroundHandler)
+
+        surfaceTexture.setDefaultBufferSize(previewSize.width, previewSize.height)
+        val previewSurface = Surface(surfaceTexture)
+
+        synchronized(holder.lock) {
+            if (holder.isClosed) {
+                imageReader.close()
+                previewSurface.release()
+                thread.quitSafely()
+                return
+            }
+            holder.handlerThread = thread
+            holder.imageReader = imageReader
+            holder.previewSurface = previewSurface
+        }
+
+        val supportsContinuousFocus = characteristics
+            .get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)
+            ?.contains(CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE) == true
+
+        manager.openCamera(
+            cameraId,
+            object : CameraDevice.StateCallback() {
+                override fun onOpened(camera: CameraDevice) {
+                    synchronized(holder.lock) {
+                        if (holder.isClosed) {
+                            camera.close()
+                            return
+                        }
+                        holder.cameraDevice = camera
+                    }
+                    try {
+                        val requestBuilder = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                            addTarget(previewSurface)
+                            addTarget(imageReader.surface)
+                            if (supportsContinuousFocus) {
+                                set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+                            }
+                        }
+
+                        @Suppress("DEPRECATION")
+                        camera.createCaptureSession(
+                            listOf(previewSurface, imageReader.surface),
+                            object : CameraCaptureSession.StateCallback() {
+                                override fun onConfigured(session: CameraCaptureSession) {
+                                    synchronized(holder.lock) {
+                                        if (holder.isClosed) {
+                                            session.close()
+                                            return
+                                        }
+                                        holder.captureSession = session
+                                    }
+                                    try {
+                                        session.setRepeatingRequest(requestBuilder.build(), null, backgroundHandler)
+                                    } catch (e: Exception) {
+                                        mainHandler.post { onError(e.message ?: "Camera preview failed.") }
+                                    }
+                                }
+
+                                override fun onConfigureFailed(session: CameraCaptureSession) {
+                                    mainHandler.post { onError("Unable to configure camera session.") }
+                                }
+                            },
+                            backgroundHandler,
+                        )
+                    } catch (e: Exception) {
+                        mainHandler.post { onError(e.message ?: "Unable to start camera preview.") }
+                    }
+                }
+
+                override fun onDisconnected(camera: CameraDevice) {
+                    camera.close()
+                }
+
+                override fun onError(camera: CameraDevice, error: Int) {
+                    camera.close()
+                    mainHandler.post { onError("Camera error ($error).") }
+                }
+            },
+            backgroundHandler,
+        )
+    } catch (e: Exception) {
+        mainHandler.post { onError(e.message ?: "Unable to open camera.") }
+    }
+}
+
+private fun chooseTargetSize(candidates: Array<Size>?): Size {
+    if (candidates.isNullOrEmpty()) return Size(1280, 720)
+    val underLimit = candidates.filter { it.width in 480..1280 && it.height in 360..1080 }
+    val pool = underLimit.ifEmpty { candidates.toList() }
+    return pool.minByOrNull { abs(it.width - 1280) + abs(it.height - 720) } ?: Size(1280, 720)
+}
+
+private fun decodeQrFromYuvImage(image: Image, reader: MultiFormatReader): String? {
+    val width = image.width
+    val height = image.height
+    if (width <= 0 || height <= 0 || image.planes.isEmpty()) return null
+
+    val yData = extractYPlaneLuminance(image)
+    val source = PlanarYUVLuminanceSource(yData, width, height, 0, 0, width, height, false)
+
+    try {
+        val result = reader.decodeWithState(BinaryBitmap(HybridBinarizer(source)))
+        if (!result.text.isNullOrBlank()) return result.text
+    } catch (_: ReaderException) {
+    } finally {
+        reader.reset()
+    }
+
+    return try {
+        val invertedResult = reader.decodeWithState(BinaryBitmap(HybridBinarizer(source.invert())))
+        invertedResult.text?.takeIf { it.isNotBlank() }
+    } catch (_: ReaderException) {
+        null
+    } finally {
+        reader.reset()
+    }
+}
+
+private fun extractYPlaneLuminance(image: Image): ByteArray {
+    val width = image.width
+    val height = image.height
+    val yPlane = image.planes[0]
+    val buffer = yPlane.buffer
+    buffer.rewind()
+    val rowStride = yPlane.rowStride
+    val pixelStride = yPlane.pixelStride
+    val data = ByteArray(width * height)
+
+    if (pixelStride == 1 && rowStride == width) {
+        buffer.get(data, 0, minOf(data.size, buffer.remaining()))
+        return data
+    }
+
+    for (row in 0 until height) {
+        val rowStart = row * rowStride
+        if (rowStart >= buffer.limit()) break
+        if (pixelStride == 1) {
+            buffer.position(rowStart)
+            val copyCount = minOf(width, buffer.remaining())
+            buffer.get(data, row * width, copyCount)
+        } else {
+            for (col in 0 until width) {
+                val idx = rowStart + col * pixelStride
+                if (idx < buffer.limit()) {
+                    data[row * width + col] = buffer.get(idx)
+                }
+            }
+        }
+    }
+    return data
+}

@@ -97,6 +97,14 @@ class PulseConfigRepository(
 
     fun parsePairingPayload(payloadJson: String): PulsePairingPayload? {
         val trimmed = payloadJson.trim()
+        if (trimmed.isBlank()) return null
+
+        if (trimmed.startsWith("omnixpulse://", ignoreCase = true) ||
+            trimmed.startsWith("omnix-pulse://", ignoreCase = true)
+        ) {
+            return parseDeepLinkPairingUri(trimmed)
+        }
+
         return try {
             val parsed = json.decodeFromString(PulsePairingPayload.serializer(), trimmed)
             if (parsed.url.isBlank() || parsed.token.isBlank()) null else parsed
@@ -105,10 +113,45 @@ class PulseConfigRepository(
         }
     }
 
+    private fun parseDeepLinkPairingUri(uri: String): PulsePairingPayload? {
+        val qIndex = uri.indexOf('?')
+        if (qIndex < 0 || qIndex >= uri.lastIndex) return null
+        val fragmentIndex = uri.indexOf('#', startIndex = qIndex + 1)
+        val query = if (fragmentIndex >= 0) {
+            uri.substring(qIndex + 1, fragmentIndex)
+        } else {
+            uri.substring(qIndex + 1)
+        }
+
+        val params = mutableMapOf<String, String>()
+        for (pair in query.split('&')) {
+            if (pair.isBlank()) continue
+            val eq = pair.indexOf('=')
+            val key = decodeUrlComponent(if (eq >= 0) pair.substring(0, eq) else pair)
+            val value = if (eq >= 0) decodeUrlComponent(pair.substring(eq + 1)) else ""
+            if (key.isNotBlank()) {
+                params[key] = value
+            }
+        }
+
+        val url = params["url"]?.trim().orEmpty()
+        val token = params["token"]?.trim().orEmpty()
+        if (url.isBlank() || token.isBlank()) return null
+
+        val version = params["v"]?.trim()?.toIntOrNull() ?: 1
+        val name = params["name"]?.trim()?.takeIf { it.isNotBlank() } ?: "Omnix Storefront"
+        return PulsePairingPayload(
+            v = version,
+            name = name,
+            url = url,
+            token = token,
+        )
+    }
+
     fun validatePairingPayload(payloadJson: String): Result<PulsePairingPayload> {
         val payload = parsePairingPayload(payloadJson)
             ?: return Result.failure(
-                IllegalArgumentException("Invalid QR code JSON format. Please verify the copied string."),
+                IllegalArgumentException("Invalid pairing QR code or link. Scan the QR code from BackOffice Settings -> Pair Omnix Pulse App."),
             )
         if (PulseApiClient.isStorefrontAdminToken(payload.token)) {
             return Result.failure(
@@ -135,4 +178,36 @@ class PulseConfigRepository(
         setActiveConfigId(config.id)
         return config
     }
+}
+
+internal fun decodeUrlComponent(encoded: String): String {
+    val bytes = mutableListOf<Byte>()
+    var i = 0
+    while (i < encoded.length) {
+        when (val ch = encoded[i]) {
+            '+' -> {
+                bytes.add(' '.code.toByte())
+                i++
+            }
+            '%' -> {
+                val parsed = if (i + 2 < encoded.length) {
+                    encoded.substring(i + 1, i + 3).toIntOrNull(16)
+                } else {
+                    null
+                }
+                if (parsed != null) {
+                    bytes.add(parsed.toByte())
+                    i += 3
+                } else {
+                    bytes.addAll(ch.toString().encodeToByteArray().toList())
+                    i++
+                }
+            }
+            else -> {
+                bytes.addAll(ch.toString().encodeToByteArray().toList())
+                i++
+            }
+        }
+    }
+    return bytes.toByteArray().decodeToString()
 }
