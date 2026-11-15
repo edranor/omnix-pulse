@@ -18,6 +18,7 @@
 package org.edranor.omnix_pulse
 
 import org.edranor.omnix_pulse.data.ActionQueueMetricsDto
+import org.edranor.omnix_pulse.data.BackofficeSyncMetricsDto
 import org.edranor.omnix_pulse.data.EmailHealthDto
 import org.edranor.omnix_pulse.data.HealthResponse
 import org.edranor.omnix_pulse.data.ShopFloorMetricsDto
@@ -119,5 +120,69 @@ class PulseDiffEngineTest {
         assertEquals(1, alerts.size)
         assertEquals("Storefront Health Degraded", alerts[0].title)
         assertEquals(AlertPriority.CRITICAL, alerts[0].priority)
+    }
+
+    @Test
+    fun testDetectsBackofficeOfflineDriftErrorAndReconnectTransitions() {
+        val synced = HealthResponse(
+            metrics = StorefrontHealthMetricsDto(
+                backofficeSync = BackofficeSyncMetricsDto(
+                    status = "in_sync",
+                    daemonOnline = true,
+                    ageSeconds = 10L,
+                ),
+            ),
+        )
+        val offline = HealthResponse(
+            metrics = StorefrontHealthMetricsDto(
+                backofficeSync = BackofficeSyncMetricsDto(
+                    status = "offline",
+                    daemonOnline = false,
+                    lastSyncedAt = "2026-11-15T10:00:00Z",
+                    ageSeconds = 7200L,
+                    unpulledOrdersCount = 2,
+                ),
+            ),
+        )
+        val drift = HealthResponse(
+            metrics = StorefrontHealthMetricsDto(
+                backofficeSync = BackofficeSyncMetricsDto(
+                    status = "drift_detected",
+                    daemonOnline = true,
+                    parityOk = false,
+                    driftSummary = "Active listings: SF 10 vs BO 8",
+                ),
+            ),
+        )
+        val syncErr = HealthResponse(
+            metrics = StorefrontHealthMetricsDto(
+                backofficeSync = BackofficeSyncMetricsDto(
+                    status = "sync_error",
+                    daemonOnline = true,
+                    lastError = "Orders endpoint failed",
+                ),
+            ),
+        )
+
+        val offlineAlerts = PulseDiffEngine.computeAlerts(synced, offline)
+        assertEquals(1, offlineAlerts.size)
+        assertEquals("BackOffice Sync Offline", offlineAlerts[0].title)
+        assertEquals(AlertPriority.HIGH, offlineAlerts[0].priority)
+        assertTrue(offlineAlerts[0].message.contains("2 storefront change(s) waiting"))
+
+        val driftAlerts = PulseDiffEngine.computeAlerts(synced, drift)
+        assertEquals(1, driftAlerts.size)
+        assertEquals("BackOffice Parity Drift", driftAlerts[0].title)
+        assertTrue(driftAlerts[0].message.contains("Active listings: SF 10 vs BO 8"))
+
+        val errAlerts = PulseDiffEngine.computeAlerts(synced, syncErr)
+        assertEquals(1, errAlerts.size)
+        assertEquals("BackOffice Sync Error", errAlerts[0].title)
+        assertTrue(errAlerts[0].message.contains("Orders endpoint failed"))
+
+        val reconnectedAlerts = PulseDiffEngine.computeAlerts(offline, synced)
+        assertEquals(1, reconnectedAlerts.size)
+        assertEquals("BackOffice Back Online", reconnectedAlerts[0].title)
+        assertEquals(AlertPriority.LOW, reconnectedAlerts[0].priority)
     }
 }

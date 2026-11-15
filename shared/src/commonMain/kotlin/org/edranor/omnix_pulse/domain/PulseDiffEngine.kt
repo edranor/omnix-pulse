@@ -18,6 +18,7 @@
 package org.edranor.omnix_pulse.domain
 
 import org.edranor.omnix_pulse.data.HealthResponse
+import org.edranor.omnix_pulse.data.formatRelativeAge
 
 enum class AlertPriority {
     LOW,
@@ -130,6 +131,66 @@ object PulseDiffEngine {
                     timestamp = now,
                 ),
             )
+        }
+
+        // 7. BackOffice Sync State Transitions
+        val currSync = current.metrics?.backofficeSync
+        val prevSync = previous?.metrics?.backofficeSync
+        if (currSync != null) {
+            val currSyncStatus = currSync.status.lowercase()
+            val prevSyncStatus = prevSync?.status?.lowercase()
+            when {
+                currSyncStatus == "offline" && prevSyncStatus != null && prevSyncStatus != "offline" -> {
+                    val unmirrored = currSync.unpulledOrdersCount + currSync.unacknowledgedEvents
+                    val pendingNote = if (unmirrored > 0) " $unmirrored storefront change(s) waiting on VPS." else ""
+                    alerts.add(
+                        PulseAlert(
+                            id = "bo_offline_${currSync.lastSyncedAt ?: currSync.ageSeconds ?: 0L}",
+                            title = "BackOffice Sync Offline",
+                            message = "Last synced ${formatRelativeAge(currSync.ageSeconds)}.$pendingNote",
+                            priority = AlertPriority.HIGH,
+                            timestamp = now,
+                        ),
+                    )
+                }
+                currSyncStatus == "drift_detected" && prevSyncStatus != "drift_detected" -> {
+                    alerts.add(
+                        PulseAlert(
+                            id = "bo_drift_${currSync.driftSummary?.hashCode() ?: 0}",
+                            title = "BackOffice Parity Drift",
+                            message = currSync.driftSummary ?: "Storefront and BackOffice catalog/order counts differ.",
+                            priority = AlertPriority.HIGH,
+                            timestamp = now,
+                        ),
+                    )
+                }
+                currSyncStatus == "sync_error" && prevSyncStatus != "sync_error" -> {
+                    alerts.add(
+                        PulseAlert(
+                            id = "bo_error_${currSync.lastError?.hashCode() ?: 0}",
+                            title = "BackOffice Sync Error",
+                            message = currSync.lastError ?: currSync.lastSummary ?: "BackOffice reported a sync error.",
+                            priority = AlertPriority.HIGH,
+                            timestamp = now,
+                        ),
+                    )
+                }
+                (currSyncStatus == "in_sync" || currSyncStatus == "pending_sync") && prevSyncStatus == "offline" -> {
+                    alerts.add(
+                        PulseAlert(
+                            id = "bo_online_${currSync.lastSyncedAt ?: now}",
+                            title = "BackOffice Back Online",
+                            message = if (currSyncStatus == "in_sync") {
+                                "BackOffice reconnected and mirrored all Storefront data."
+                            } else {
+                                "BackOffice reconnected and is catching up with pending updates."
+                            },
+                            priority = AlertPriority.LOW,
+                            timestamp = now,
+                        ),
+                    )
+                }
+            }
         }
 
         return alerts

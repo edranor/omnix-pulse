@@ -41,6 +41,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -58,6 +59,7 @@ import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -83,6 +85,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.edranor.omnix_pulse.data.BackofficeSyncMetricsDto
+import org.edranor.omnix_pulse.data.formatRelativeAge
 import org.edranor.omnix_pulse.theme.PulseAmber
 import org.edranor.omnix_pulse.theme.PulseBlue
 import org.edranor.omnix_pulse.theme.PulseGreen
@@ -97,11 +101,13 @@ fun PulseDashboardScreen(
     onDismissAlert: (String) -> Unit,
 ) {
     val scrollState = rememberScrollState()
+    var isBackofficeSyncExpanded by remember { mutableStateOf(false) }
     var isZeroSearchesExpanded by remember { mutableStateOf(false) }
     var isIntegrityExpanded by remember { mutableStateOf(false) }
 
     val health = state.health
     val metrics = health?.metrics
+    val backofficeSync = metrics?.backofficeSync
     val actionQueue = metrics?.actionQueue
     val shopFloor = metrics?.shopFloor
     val catalog = metrics?.catalog
@@ -210,7 +216,10 @@ fun PulseDashboardScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
@@ -236,15 +245,38 @@ fun PulseDashboardScreen(
                         }
 
                         if (state.lastPingMs != null) {
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "${state.lastPingMs}ms",
                                 fontSize = 11.sp,
                                 color = Color(0xFFB0BEC5),
                             )
                         }
+
+                        if (backofficeSync != null) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            val syncVisuals = resolveSyncVisuals(backofficeSync)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(syncVisuals.color.copy(alpha = 0.22f))
+                                    .border(1.dp, syncVisuals.color, RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = syncVisuals.pillText,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
 
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Updated: ${state.lastUpdatedText ?: "Never"}",
                         fontSize = 11.sp,
@@ -339,6 +371,24 @@ fun PulseDashboardScreen(
                     Spacer(modifier = Modifier.height(6.dp))
                 }
                 Spacer(modifier = Modifier.height(4.dp))
+            }
+
+            // MASTER BACKOFFICE SYNC (Single Source of Truth Parity)
+            if (health != null && backofficeSync != null) {
+                Text(
+                    text = "MASTER BACKOFFICE SYNC",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    letterSpacing = 1.sp,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                BackofficeSyncCard(
+                    sync = backofficeSync,
+                    expanded = isBackofficeSyncExpanded,
+                    onToggleExpand = { isBackofficeSyncExpanded = !isBackofficeSyncExpanded },
+                )
+                Spacer(modifier = Modifier.height(14.dp))
             }
 
             // TIER 1: ACTION QUEUE (Dealer Hero Cards)
@@ -806,6 +856,224 @@ private fun IntegrityRow(
             fontWeight = FontWeight.SemiBold,
             color = if (isWarning) PulseRed else PulseNavy,
         )
+    }
+}
+
+private data class BackofficeSyncVisuals(
+    val color: Color,
+    val icon: ImageVector,
+    val pillText: String,
+    val title: String,
+    val subtitle: String,
+)
+
+private fun resolveSyncVisuals(sync: BackofficeSyncMetricsDto): BackofficeSyncVisuals {
+    val ageText = formatRelativeAge(sync.ageSeconds)
+    return when (sync.status.lowercase()) {
+        "in_sync" -> BackofficeSyncVisuals(
+            color = PulseGreen,
+            icon = Icons.Outlined.CheckCircle,
+            pillText = "BO SYNC · $ageText",
+            title = "BackOffice Master In Sync",
+            subtitle = "All ${sync.storefrontCounts.activeListings} active listings, ${sync.storefrontCounts.ordersCount} orders & ${sync.storefrontCounts.customersCount} collectors mirrored",
+        )
+        "pending_sync" -> {
+            val parts = mutableListOf<String>()
+            if (sync.unpulledOrdersCount > 0) {
+                parts.add("${sync.unpulledOrdersCount} order(s) awaiting pull")
+            }
+            if (sync.unpulledCustomersCount > 0) {
+                parts.add("${sync.unpulledCustomersCount} collector update(s)")
+            }
+            if (sync.unacknowledgedEvents > 0) {
+                parts.add("${sync.unacknowledgedEvents} unacked event(s)")
+            }
+            if (sync.queuedListingsCount > 0) {
+                parts.add("${sync.queuedListingsCount} queued item(s)")
+            }
+            if (sync.cmsDirty) {
+                parts.add("CMS update pending push")
+            }
+            BackofficeSyncVisuals(
+                color = PulseAmber,
+                icon = Icons.Outlined.Sync,
+                pillText = "BO PENDING · $ageText",
+                title = "Sync Pending",
+                subtitle = if (parts.isNotEmpty()) parts.joinToString(", ") else "Storefront updates waiting for next poll",
+            )
+        }
+        "offline" -> {
+            val unmirrored = sync.unpulledOrdersCount + sync.unpulledCustomersCount + sync.unacknowledgedEvents
+            val lagNote = if (unmirrored > 0) " · $unmirrored unmirrored item(s) on VPS only" else ""
+            BackofficeSyncVisuals(
+                color = PulseRed,
+                icon = Icons.Outlined.CloudOff,
+                pillText = "BO OFFLINE · $ageText",
+                title = "BackOffice Offline",
+                subtitle = "No heartbeat within ${sync.pollIntervalSeconds}s poll window$lagNote",
+            )
+        }
+        "drift_detected" -> BackofficeSyncVisuals(
+            color = PulseRed,
+            icon = Icons.Outlined.Warning,
+            pillText = "BO DRIFT",
+            title = "Parity Drift Detected",
+            subtitle = sync.driftSummary ?: "Storefront and BackOffice catalog/order counts differ.",
+        )
+        "sync_error" -> BackofficeSyncVisuals(
+            color = PulseRed,
+            icon = Icons.Outlined.Warning,
+            pillText = "BO ERROR",
+            title = "BackOffice Sync Error",
+            subtitle = sync.lastError ?: sync.lastSummary ?: "BackOffice reported a sync cycle error.",
+        )
+        else -> BackofficeSyncVisuals(
+            color = PulseAmber,
+            icon = Icons.Outlined.Warning,
+            pillText = "BO UNSYNCED",
+            title = "Awaiting First Sync",
+            subtitle = "Start Omnix BackOffice to pull Storefront data and establish master parity.",
+        )
+    }
+}
+
+@Composable
+private fun BackofficeSyncCard(
+    sync: BackofficeSyncMetricsDto,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
+) {
+    val visuals = resolveSyncVisuals(sync)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = if (visuals.color != PulseGreen) BorderStroke(1.dp, visuals.color.copy(alpha = 0.35f)) else null,
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onToggleExpand() },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(visuals.color.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            visuals.icon,
+                            contentDescription = null,
+                            tint = visuals.color,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = visuals.title,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = if (visuals.color == PulseRed) PulseRed else PulseNavy,
+                        )
+                        Text(
+                            text = visuals.subtitle,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = formatRelativeAge(sync.ageSeconds),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = visuals.color,
+                    )
+                    Icon(
+                        if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.outline,
+                    )
+                }
+            }
+
+            if (sync.lastBackupAgeSeconds != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                val backupStale = sync.lastBackupAgeSeconds > 172_800L
+                val backupColor = if (backupStale) PulseAmber else MaterialTheme.colorScheme.onSurfaceVariant
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Outlined.Storage,
+                        contentDescription = null,
+                        tint = backupColor,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Master DB backup: ${formatRelativeAge(sync.lastBackupAgeSeconds)}",
+                        fontSize = 11.sp,
+                        fontWeight = if (backupStale) FontWeight.SemiBold else FontWeight.Normal,
+                        color = backupColor,
+                    )
+                }
+            }
+
+            AnimatedVisibility(expanded) {
+                Column(
+                    modifier = Modifier.padding(top = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                    val bo = sync.backofficeCounts
+                    val sf = sync.storefrontCounts
+                    IntegrityRow(
+                        label = "Active Listings",
+                        value = "SF ${sf.activeListings} / BO ${bo?.activeListings?.toString() ?: "—"}",
+                        icon = Icons.Outlined.Inventory2,
+                        isWarning = bo != null && sf.activeListings != bo.activeListings,
+                    )
+                    IntegrityRow(
+                        label = "Reserved / Sold",
+                        value = "SF ${sf.reservedListings}/${sf.soldListings} · BO ${bo?.reservedListings?.toString() ?: "—"}/${bo?.soldListings?.toString() ?: "—"}",
+                        icon = Icons.Outlined.Sell,
+                        isWarning = bo != null && (sf.reservedListings != bo.reservedListings || sf.soldListings != bo.soldListings),
+                    )
+                    IntegrityRow(
+                        label = "Orders / Collectors",
+                        value = "SF ${sf.ordersCount}/${sf.customersCount} · BO ${bo?.ordersCount?.toString() ?: "—"}/${bo?.customersCount?.toString() ?: "—"}",
+                        icon = Icons.Outlined.ShoppingBag,
+                        isWarning = bo != null && (sf.ordersCount != bo.ordersCount || sf.customersCount != bo.customersCount),
+                    )
+                    IntegrityRow(
+                        label = "Pending Edge Queue",
+                        value = "${sync.unpulledOrdersCount} orders, ${sync.unacknowledgedEvents} events, ${sync.queuedListingsCount} queued",
+                        icon = Icons.Outlined.Sync,
+                        isWarning = (sync.unpulledOrdersCount + sync.unacknowledgedEvents + sync.queuedListingsCount) > 0,
+                    )
+                    IntegrityRow(
+                        label = "Poll Interval / Mode",
+                        value = "${sync.pollIntervalSeconds}s · ${if (sync.daemonEnabled) "Auto-daemon" else "Manual"}${if (sync.cmsDirty) " · CMS push pending" else ""}",
+                        icon = Icons.Outlined.Sensors,
+                    )
+                }
+            }
+        }
     }
 }
 

@@ -19,9 +19,11 @@ package org.edranor.omnix_pulse
 
 import kotlinx.serialization.json.Json
 import org.edranor.omnix_pulse.data.HealthResponse
+import org.edranor.omnix_pulse.data.formatRelativeAge
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PulseModelsTest {
@@ -128,5 +130,67 @@ class PulseModelsTest {
         assertEquals(2, metrics.topZeroSearches.size)
         assertEquals("1839 Una and the Lion 5 Sovereign", metrics.topZeroSearches[0].query)
         assertEquals(12, metrics.topZeroSearches[0].count)
+        assertNull(metrics.backofficeSync)
+    }
+
+    @Test
+    fun testDeserializeHealthResponseWithBackofficeSyncAndFormatRelativeAge() {
+        val sampleJson = """
+            {
+              "status": "ok",
+              "healthStatus": "ok",
+              "metrics": {
+                "backofficeSync": {
+                  "status": "in_sync",
+                  "daemonOnline": true,
+                  "daemonEnabled": true,
+                  "lastSyncedAt": "2026-11-15T11:30:00Z",
+                  "ageSeconds": 18,
+                  "pollIntervalSeconds": 15,
+                  "lastSummary": "Up to date",
+                  "unacknowledgedEvents": 0,
+                  "unpulledOrdersCount": 0,
+                  "unpulledCustomersCount": 0,
+                  "queuedListingsCount": 0,
+                  "cmsDirty": false,
+                  "parityOk": true,
+                  "storefrontCounts": {
+                    "activeListings": 120,
+                    "reservedListings": 2,
+                    "soldListings": 14,
+                    "customersCount": 35,
+                    "ordersCount": 14
+                  },
+                  "backofficeCounts": {
+                    "activeListings": 120,
+                    "reservedListings": 2,
+                    "soldListings": 14,
+                    "customersCount": 35,
+                    "ordersCount": 14
+                  },
+                  "lastBackupAt": "2026-11-15T06:00:00Z",
+                  "lastBackupAgeSeconds": 19800
+                }
+              }
+            }
+        """.trimIndent()
+
+        val response = json.decodeFromString(HealthResponse.serializer(), sampleJson)
+        val sync = response.metrics?.backofficeSync
+        assertNotNull(sync)
+        assertEquals("in_sync", sync.status)
+        assertTrue(sync.daemonOnline)
+        assertTrue(sync.parityOk)
+        assertEquals(120, sync.storefrontCounts.activeListings)
+        assertEquals(14, sync.backofficeCounts?.ordersCount)
+        assertEquals(19800L, sync.lastBackupAgeSeconds)
+
+        assertEquals("Never", formatRelativeAge(null))
+        assertEquals("Just now", formatRelativeAge(3L))
+        assertEquals("42s ago", formatRelativeAge(42L))
+        assertEquals("3m 15s ago", formatRelativeAge(195L))
+        assertEquals("14m ago", formatRelativeAge(840L))
+        assertEquals("5h 30m ago", formatRelativeAge(19800L))
+        assertEquals("2d 3h ago", formatRelativeAge(2 * 86400L + 3 * 3600L))
     }
 }
