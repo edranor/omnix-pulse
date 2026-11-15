@@ -473,9 +473,9 @@ fun PulseDashboardScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // TIER 2: LIVE SHOP FLOOR & CATALOG PULSE
+            // TIER 2: LIVE SHOP & CATALOG PULSE
             Text(
-                text = "LIVE SHOP FLOOR",
+                text = "LIVE SHOP",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -864,7 +864,7 @@ private data class BackofficeSyncVisuals(
     val icon: ImageVector,
     val pillText: String,
     val title: String,
-    val subtitle: String,
+    val subtitle: String?,
 )
 
 private fun resolveSyncVisuals(sync: BackofficeSyncMetricsDto): BackofficeSyncVisuals {
@@ -875,7 +875,7 @@ private fun resolveSyncVisuals(sync: BackofficeSyncMetricsDto): BackofficeSyncVi
             icon = Icons.Outlined.CheckCircle,
             pillText = "BO SYNC · $ageText",
             title = "BackOffice Master In Sync",
-            subtitle = "All ${sync.storefrontCounts.activeListings} active listings, ${sync.storefrontCounts.ordersCount} orders & ${sync.storefrontCounts.customersCount} collectors mirrored",
+            subtitle = null,
         )
         "pending_sync" -> {
             val parts = mutableListOf<String>()
@@ -985,13 +985,15 @@ private fun BackofficeSyncCard(
                             fontSize = 13.sp,
                             color = if (visuals.color == PulseRed) PulseRed else PulseNavy,
                         )
-                        Text(
-                            text = visuals.subtitle,
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        if (!visuals.subtitle.isNullOrBlank()) {
+                            Text(
+                                text = visuals.subtitle,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
 
