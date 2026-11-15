@@ -50,7 +50,6 @@ import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MarkEmailUnread
 import androidx.compose.material.icons.outlined.Payment
-import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SearchOff
@@ -172,21 +171,6 @@ fun PulseDashboardScreen(
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedButton(
-                            onClick = onOpenPairing,
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, Color(0xFF90CAF9).copy(alpha = 0.6f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(30.dp),
-                        ) {
-                            Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Pair", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                        }
-
-                        Spacer(modifier = Modifier.width(4.dp))
-
                         IconButton(
                             onClick = onRefresh,
                             enabled = !state.isRefreshing && state.activeConfig != null,
@@ -1063,14 +1047,42 @@ private fun BackofficeSyncCard(
                         isWarning = bo != null && (sf.ordersCount != bo.ordersCount || sf.customersCount != bo.customersCount),
                     )
                     IntegrityRow(
-                        label = "Pending Edge Queue",
-                        value = "${sync.unpulledOrdersCount} orders, ${sync.unacknowledgedEvents} events, ${sync.queuedListingsCount} queued",
+                        label = "Edge Queue · Orders",
+                        value = "${sync.unpulledOrdersCount}",
+                        icon = Icons.Outlined.ReceiptLong,
+                        isWarning = sync.unpulledOrdersCount > 0,
+                    )
+                    if (sync.unpulledCustomersCount > 0) {
+                        IntegrityRow(
+                            label = "Edge Queue · Collectors",
+                            value = "${sync.unpulledCustomersCount}",
+                            icon = Icons.Outlined.ShoppingBag,
+                            isWarning = true,
+                        )
+                    }
+                    IntegrityRow(
+                        label = "Edge Queue · Events",
+                        value = "${sync.unacknowledgedEvents}",
                         icon = Icons.Outlined.Sync,
-                        isWarning = (sync.unpulledOrdersCount + sync.unacknowledgedEvents + sync.queuedListingsCount) > 0,
+                        isWarning = sync.unacknowledgedEvents > 0,
                     )
                     IntegrityRow(
+                        label = "Edge Queue · Listings",
+                        value = "${sync.queuedListingsCount}",
+                        icon = Icons.Outlined.Inventory2,
+                        isWarning = sync.queuedListingsCount > 0,
+                    )
+                    if (sync.cmsDirty) {
+                        IntegrityRow(
+                            label = "Edge Queue · CMS",
+                            value = "Push pending",
+                            icon = Icons.Outlined.Sync,
+                            isWarning = true,
+                        )
+                    }
+                    IntegrityRow(
                         label = "Poll Interval / Mode",
-                        value = "${sync.pollIntervalSeconds}s · ${if (sync.daemonEnabled) "Auto-daemon" else "Manual"}${if (sync.cmsDirty) " · CMS push pending" else ""}",
+                        value = "${sync.pollIntervalSeconds}s · ${if (sync.daemonEnabled) "Auto-daemon" else "Manual"}",
                         icon = Icons.Outlined.Sensors,
                     )
                 }
