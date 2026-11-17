@@ -169,7 +169,22 @@ class PulseModelsTest {
                     "ordersCount": 14
                   },
                   "lastBackupAt": "2026-11-15T06:00:00Z",
-                  "lastBackupAgeSeconds": 19800
+                  "lastBackupAgeSeconds": 19800,
+                  "localBackupStatus": "GREEN",
+                  "offPcBackupStatus": "WARNING",
+                  "lastOffPcBackupAt": "2026-11-14T12:00:00Z",
+                  "lastOffPcBackupAgeSeconds": 84600,
+                  "backupEncrypted": true
+                },
+                "integrity": {
+                  "storage": {
+                    "imageCount": 10,
+                    "imageBytes": 1000,
+                    "databaseBytes": 2000,
+                    "vaultBytes": 4096,
+                    "totalStorageBytes": 7096,
+                    "totalStorageMb": 0.01
+                  }
                 }
               }
             }
@@ -184,6 +199,12 @@ class PulseModelsTest {
         assertEquals(120, sync.storefrontCounts.activeListings)
         assertEquals(14, sync.backofficeCounts?.ordersCount)
         assertEquals(19800L, sync.lastBackupAgeSeconds)
+        assertEquals("GREEN", sync.localBackupStatus)
+        assertEquals("WARNING", sync.offPcBackupStatus)
+        assertEquals("2026-11-14T12:00:00Z", sync.lastOffPcBackupAt)
+        assertEquals(84600L, sync.lastOffPcBackupAgeSeconds)
+        assertEquals(true, sync.backupEncrypted)
+        assertEquals(4096L, response.metrics?.integrity?.storage?.vaultBytes)
 
         assertEquals("Never", formatRelativeAge(null))
         assertEquals("Just now", formatRelativeAge(3L))

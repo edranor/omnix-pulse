@@ -24,8 +24,10 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlin.time.TimeSource
@@ -38,6 +40,7 @@ class PulseApiClient(
             token.trim().startsWith("omnix_sk_", ignoreCase = true)
 
         fun createDefaultHttpClient(): HttpClient = HttpClient {
+            followRedirects = false
             install(ContentNegotiation) {
                 json(Json {
                     ignoreUnknownKeys = true
@@ -92,22 +95,92 @@ class PulseApiClient(
         return Result.failure(lastError ?: Exception("Connection failed"))
     }
 
+    fun close() {
+        client.close()
+    }
+
+    private fun extractScheme(url: String): String? {
+        val trimmed = url.trim()
+        val idx = trimmed.indexOf("://")
+        return if (idx > 0) trimmed.substring(0, idx).lowercase() else null
+    }
+
+    private fun extractHost(url: String): String? {
+        val trimmed = url.trim()
+        val idx = trimmed.indexOf("://")
+        if (idx <= 0) return null
+        val authority = trimmed.substring(idx + 3).substringBefore('/').substringBefore('?').substringBefore('#')
+        val hostPart = authority.substringAfterLast('@')
+        return if (hostPart.startsWith("[")) {
+            hostPart.substringAfter('[').substringBefore(']').lowercase().takeIf { it.isNotBlank() }
+        } else {
+            hostPart.substringBefore(':').lowercase().takeIf { it.isNotBlank() }
+        }
+    }
+
+    private fun isLoopbackHost(host: String?): Boolean =
+        host in setOf("localhost", "127.0.0.1", "::1", "10.0.2.2")
+
+    private fun normalizeRequestBaseUrl(baseUrl: String): String {
+        val trimmed = baseUrl.trim().removeSuffix("/")
+        val scheme = extractScheme(trimmed)
+        val host = extractHost(trimmed)
+        if (scheme == "http" && host != null && !isLoopbackHost(host)) {
+            return "https://" + trimmed.substring(7)
+        }
+        return trimmed
+    }
+
     private suspend fun executeCheckHealth(
         baseUrl: String,
         token: String,
         forceRefresh: Boolean = false,
     ): Result<Pair<HealthResponse, Long>> {
-        val cleanUrl = baseUrl.trim().removeSuffix("/")
+        val cleanUrl = normalizeRequestBaseUrl(baseUrl)
+        val scheme = extractScheme(cleanUrl)
+        if (scheme != "https" && !(scheme == "http" && isLoopbackHost(extractHost(cleanUrl)))) {
+            return Result.failure(
+                IllegalArgumentException("Storefront URL must use HTTPS (http:// is allowed only for local loopback hosts)."),
+            )
+        }
         val healthUrl = "$cleanUrl/api/v1/pulse/health"
 
         val timeSource = TimeSource.Monotonic
         val mark = timeSource.markNow()
 
         return try {
-            val response = client.get(healthUrl) {
+            var response = client.get(healthUrl) {
                 header("Authorization", "Bearer ${token.trim()}")
                 if (forceRefresh) {
                     parameter("refresh", "true")
+                }
+            }
+            if (response.status.value in listOf(301, 302, 307, 308)) {
+                val loc = response.headers[HttpHeaders.Location]?.trim().orEmpty()
+                val reqHost = extractHost(cleanUrl)
+                val locHost = extractHost(loc)
+                if (loc.startsWith("https://", ignoreCase = true) &&
+                    reqHost != null &&
+                    locHost != null &&
+                    reqHost.equals(locHost, ignoreCase = true)
+                ) {
+                    val schemeEnd = loc.indexOf("://")
+                    val pathPart = loc.substring(schemeEnd + 3).substringAfter('/', "")
+                    val redirectUrl = if (pathPart.isBlank()) {
+                        "${loc.removeSuffix("/")}/api/v1/pulse/health"
+                    } else {
+                        loc
+                    }
+                    response = client.get(redirectUrl) {
+                        header("Authorization", "Bearer ${token.trim()}")
+                        if (forceRefresh && !redirectUrl.contains("refresh=")) {
+                            parameter("refresh", "true")
+                        }
+                    }
+                } else {
+                    return Result.failure(
+                        Exception("Blocked unsafe redirect (${response.status.value}) from storefront."),
+                    )
                 }
             }
 
@@ -130,6 +203,8 @@ class PulseApiClient(
                 )
                 else -> Result.failure(Exception("HTTP ${response.status.value}: ${response.status.description}"))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }

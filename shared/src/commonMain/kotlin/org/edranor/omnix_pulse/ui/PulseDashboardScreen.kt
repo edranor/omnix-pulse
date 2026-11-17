@@ -537,10 +537,8 @@ fun PulseDashboardScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Sold (30d)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            val ordersSold = shopFloor?.soldOrdersLast30Days?.takeIf { it > 0 }
-                                ?: shopFloor?.soldLast30Days ?: 0
-                            val itemsSold = shopFloor?.soldItemsLast30Days?.takeIf { it > 0 }
-                                ?: catalog?.soldCount ?: 0
+                            val ordersSold = shopFloor?.soldOrdersLast30Days ?: shopFloor?.soldLast30Days ?: 0
+                            val itemsSold = shopFloor?.soldItemsLast30Days ?: 0
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column {
                                     Text("Orders", fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, color = PulseGreen)
@@ -737,11 +735,17 @@ fun PulseDashboardScreen(
                                 value = "${storage?.imageCount ?: 0} images (${formatMb(storage?.totalStorageMb ?: 0.0)} MB)",
                                 icon = Icons.Outlined.Storage,
                             )
+                            val emailStatus = integrity?.email?.status
+                            val emailText = when (emailStatus) {
+                                "ok" -> "Operational"
+                                "unconfigured" -> "Unconfigured"
+                                else -> "Degraded (${integrity?.email?.failedCount ?: 0} errors)"
+                            }
                             IntegrityRow(
                                 label = "Email Relay",
-                                value = if (integrity?.email?.status == "ok") "Operational" else "Degraded (${integrity?.email?.failedCount ?: 0} errors)",
+                                value = emailText,
                                 icon = Icons.Outlined.Email,
-                                isWarning = integrity?.email?.status != "ok",
+                                isWarning = emailStatus == "error",
                             )
                             IntegrityRow(
                                 label = "Payment Gateways",
@@ -999,10 +1003,26 @@ private fun BackofficeSyncCard(
                 }
             }
 
-            if (sync.lastBackupAgeSeconds != null) {
+            val hasLocalBackup = sync.lastBackupAgeSeconds != null || !sync.localBackupStatus.isNullOrBlank()
+            val hasOffPcBackup =
+                sync.lastOffPcBackupAgeSeconds != null ||
+                    !sync.offPcBackupStatus.isNullOrBlank() ||
+                    sync.backupEncrypted != null
+
+            if (hasLocalBackup) {
                 Spacer(modifier = Modifier.height(8.dp))
-                val backupStale = sync.lastBackupAgeSeconds > 172_800L
-                val backupColor = if (backupStale) PulseAmber else MaterialTheme.colorScheme.onSurfaceVariant
+                val localStatusNorm = sync.localBackupStatus?.uppercase()
+                val backupStale = (sync.lastBackupAgeSeconds != null && sync.lastBackupAgeSeconds > 172_800L) ||
+                    localStatusNorm == "WARNING" ||
+                    localStatusNorm == "CRITICAL" ||
+                    localStatusNorm == "NEVER"
+                val backupColor = when {
+                    localStatusNorm == "CRITICAL" || localStatusNorm == "NEVER" -> PulseRed
+                    backupStale -> PulseAmber
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                val localAgePart = sync.lastBackupAgeSeconds?.let { formatRelativeAge(it) } ?: "Unknown"
+                val localStatusPart = sync.localBackupStatus?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         Icons.Outlined.Storage,
@@ -1012,10 +1032,44 @@ private fun BackofficeSyncCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Master DB backup: ${formatRelativeAge(sync.lastBackupAgeSeconds)}",
+                        text = "Local snapshot: $localAgePart$localStatusPart",
                         fontSize = 11.sp,
                         fontWeight = if (backupStale) FontWeight.SemiBold else FontWeight.Normal,
                         color = backupColor,
+                    )
+                }
+            }
+
+            if (hasOffPcBackup) {
+                Spacer(modifier = Modifier.height(4.dp))
+                val offPcStatusNorm = sync.offPcBackupStatus?.uppercase()
+                val offPcColor = when (offPcStatusNorm) {
+                    "CRITICAL", "NEVER" -> PulseRed
+                    "WARNING" -> PulseAmber
+                    else -> if (sync.backupEncrypted == false) PulseAmber else MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                val offPcWarn = offPcStatusNorm in setOf("WARNING", "CRITICAL", "NEVER") || sync.backupEncrypted == false
+                val offPcStatusPart = sync.offPcBackupStatus?.takeIf { it.isNotBlank() }
+                    ?: if (sync.lastOffPcBackupAgeSeconds != null) "OK" else "Unknown"
+                val offPcAgePart = sync.lastOffPcBackupAgeSeconds?.let { " · ${formatRelativeAge(it)}" } ?: ""
+                val encryptedPart = when (sync.backupEncrypted) {
+                    true -> " · Encrypted"
+                    false -> " · Unencrypted"
+                    null -> ""
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        if (offPcWarn) Icons.Outlined.Warning else Icons.Outlined.Lock,
+                        contentDescription = null,
+                        tint = offPcColor,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Off-PC / Vault: $offPcStatusPart$offPcAgePart$encryptedPart",
+                        fontSize = 11.sp,
+                        fontWeight = if (offPcWarn) FontWeight.SemiBold else FontWeight.Normal,
+                        color = offPcColor,
                     )
                 }
             }

@@ -18,12 +18,22 @@
 package org.edranor.omnix_pulse
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.safeContentPadding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.edranor.omnix_pulse.theme.PulseTheme
 import org.edranor.omnix_pulse.ui.PulseDashboardScreen
@@ -59,6 +69,35 @@ fun App(
                     onDeleteStorefront = { viewModel.deleteStorefront(it) },
                     onTestConnection = { url, token -> viewModel.testConnection(url, token) },
                     onSetPollingInterval = { viewModel.setPollingInterval(it) },
+                )
+            }
+
+            state.pendingDeepLinkPairing?.let { pending ->
+                AlertDialog(
+                    onDismissRequest = { viewModel.dismissPendingDeepLinkPairing() },
+                    title = { Text("Confirm Storefront Pairing") },
+                    text = {
+                        Column {
+                            Text("Do you want to pair Omnix Pulse with this storefront?")
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(pending.name, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                pending.url,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        Button(onClick = { viewModel.confirmPendingDeepLinkPairing() }) {
+                            Text("Pair Storefront")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { viewModel.dismissPendingDeepLinkPairing() }) {
+                            Text("Cancel")
+                        }
+                    },
                 )
             }
         }

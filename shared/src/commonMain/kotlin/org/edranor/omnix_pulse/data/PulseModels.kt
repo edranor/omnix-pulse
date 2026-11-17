@@ -35,8 +35,8 @@ data class ShopFloorMetricsDto(
     val activeCollectorSessions: Int = 0,
     val verifiedCollectors: Int = 0,
     val soldLast30Days: Int = 0,
-    val soldOrdersLast30Days: Int = 0,
-    val soldItemsLast30Days: Int = 0,
+    val soldOrdersLast30Days: Int? = null,
+    val soldItemsLast30Days: Int? = null,
     val soldRevenueLast30Days: Double = 0.0,
     val abandonedCheckoutLocks: Int = 0,
 )
@@ -72,7 +72,7 @@ data class EmailHealthDto(
 
 @Serializable
 data class PaymentMethodsHealthDto(
-    val stripeEnabled: Boolean = true,
+    val stripeEnabled: Boolean = false,
     val paypalEnabled: Boolean = true,
     val invoiceEnabled: Boolean = true,
     val anyMethodEnabled: Boolean = true,
@@ -83,6 +83,7 @@ data class StorageMetricsDto(
     val imageCount: Int = 0,
     val imageBytes: Long = 0L,
     val databaseBytes: Long = 0L,
+    val vaultBytes: Long = 0L,
     val totalStorageBytes: Long = 0L,
     val totalStorageMb: Double = 0.0,
 )
@@ -133,6 +134,11 @@ data class BackofficeSyncMetricsDto(
     val backofficeCounts: SyncEntityCountsDto? = null,
     val lastBackupAt: String? = null,
     val lastBackupAgeSeconds: Long? = null,
+    val localBackupStatus: String? = null,
+    val offPcBackupStatus: String? = null,
+    val lastOffPcBackupAt: String? = null,
+    val lastOffPcBackupAgeSeconds: Long? = null,
+    val backupEncrypted: Boolean? = null,
 )
 
 @Serializable

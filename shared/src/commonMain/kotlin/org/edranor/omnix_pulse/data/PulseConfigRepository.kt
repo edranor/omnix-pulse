@@ -35,6 +35,43 @@ class PulseConfigRepository(
         private const val KEY_ACTIVE_ID = "pulse_active_config_id"
         private const val KEY_POLLING_INTERVAL = "pulse_polling_interval"
         private const val DEFAULT_INTERVAL_SECONDS = 15
+        private val LOOPBACK_HOSTS = setOf("localhost", "127.0.0.1", "::1", "10.0.2.2")
+
+        fun isValidStorefrontUrl(url: String): Boolean {
+            val trimmed = url.trim().removeSuffix("/")
+            if (trimmed.isBlank() || trimmed.any { it.isWhitespace() }) return false
+            val schemeIdx = trimmed.indexOf("://")
+            if (schemeIdx <= 0) return false
+            val scheme = trimmed.substring(0, schemeIdx).lowercase()
+            val afterScheme = trimmed.substring(schemeIdx + 3)
+            val authority = afterScheme.substringBefore('/').substringBefore('?').substringBefore('#')
+            if (authority.isBlank() || authority.contains('@')) return false
+            val host = if (authority.startsWith("[")) {
+                val close = authority.indexOf(']')
+                if (close <= 1) return false
+                val remainder = authority.substring(close + 1)
+                if (remainder.isNotEmpty() && !remainder.startsWith(":")) return false
+                if (remainder.startsWith(":")) {
+                    val port = remainder.substring(1).toIntOrNull() ?: return false
+                    if (port !in 1..65535) return false
+                }
+                authority.substring(1, close).lowercase()
+            } else {
+                val colonCount = authority.count { it == ':' }
+                if (colonCount > 1) return false
+                if (colonCount == 1) {
+                    val port = authority.substringAfter(':').toIntOrNull() ?: return false
+                    if (port !in 1..65535) return false
+                }
+                authority.substringBefore(':').lowercase()
+            }
+            if (host.isBlank()) return false
+            return when (scheme) {
+                "https" -> true
+                "http" -> host in LOOPBACK_HOSTS
+                else -> false
+            }
+        }
     }
 
     fun getConfigs(): List<StorefrontConnectionConfig> {
@@ -115,6 +152,10 @@ class PulseConfigRepository(
 
     private fun parseDeepLinkPairingUri(uri: String): PulsePairingPayload? {
         val qIndex = uri.indexOf('?')
+        val authorityPath = (if (qIndex >= 0) uri.substring(0, qIndex) else uri)
+            .substringAfter("://", "")
+            .trimEnd('/')
+        if (!authorityPath.equals("pair", ignoreCase = true)) return null
         if (qIndex < 0 || qIndex >= uri.lastIndex) return null
         val fragmentIndex = uri.indexOf('#', startIndex = qIndex + 1)
         val query = if (fragmentIndex >= 0) {
@@ -157,6 +198,13 @@ class PulseConfigRepository(
             return Result.failure(
                 IllegalArgumentException(
                     "This QR payload contains a Storefront admin key (omnix_sk_...). Generate a Pulse pairing QR code from BackOffice Settings -> Pair Omnix Pulse App.",
+                ),
+            )
+        }
+        if (!isValidStorefrontUrl(payload.url)) {
+            return Result.failure(
+                IllegalArgumentException(
+                    "Storefront URL must use HTTPS (http:// is allowed only for local loopback hosts).",
                 ),
             )
         }

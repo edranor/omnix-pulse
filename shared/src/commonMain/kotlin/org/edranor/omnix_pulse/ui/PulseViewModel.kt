@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
 import org.edranor.omnix_pulse.data.HealthResponse
 import org.edranor.omnix_pulse.data.PulseApiClient
 import org.edranor.omnix_pulse.data.PulseConfigRepository
+import org.edranor.omnix_pulse.data.PulsePairingPayload
 import org.edranor.omnix_pulse.data.StorefrontConnectionConfig
 import org.edranor.omnix_pulse.domain.PulseAlert
 import org.edranor.omnix_pulse.domain.PulseDiffEngine
@@ -52,6 +53,7 @@ data class PulseUiState(
     val isTestingConnection: Boolean = false,
     val testFeedback: String? = null,
     val testIsSuccess: Boolean = false,
+    val pendingDeepLinkPairing: PulsePairingPayload? = null,
 )
 
 class PulseViewModel(
@@ -72,10 +74,23 @@ class PulseViewModel(
             DeepLinkBridge.pendingPayload.collect { payload ->
                 if (!payload.isNullOrBlank()) {
                     DeepLinkBridge.consume()
-                    val err = validateAndImportQrPayload(payload)
-                    if (err != null) {
-                        _uiState.update { it.copy(isPairingDialogOpen = true, pairingError = err) }
-                    }
+                    val validation = repository.validatePairingPayload(payload)
+                    validation.fold(
+                        onSuccess = { parsed ->
+                            _uiState.update {
+                                it.copy(pendingDeepLinkPairing = parsed, pairingError = null)
+                            }
+                        },
+                        onFailure = { error ->
+                            _uiState.update {
+                                it.copy(
+                                    isPairingDialogOpen = true,
+                                    pairingError = error.message
+                                        ?: "Invalid pairing QR code or link. Scan the QR code from BackOffice Settings -> Pair Omnix Pulse App.",
+                                )
+                            }
+                        },
+                    )
                 }
             }
         }
@@ -115,6 +130,7 @@ class PulseViewModel(
 
     fun refresh(forceRefresh: Boolean = false, isBackground: Boolean = false) {
         val config = _uiState.value.activeConfig ?: return
+        val targetConfigId = config.id
         viewModelScope.launch {
             if (!isBackground) {
                 _uiState.update { it.copy(isRefreshing = true, errorMessage = null) }
@@ -128,6 +144,7 @@ class PulseViewModel(
 
             result.fold(
                 onSuccess = { (response, latencyMs) ->
+                    if (_uiState.value.activeConfig?.id != targetConfigId) return@fold
                     consecutiveFailures = 0
                     val newAlerts = PulseDiffEngine.computeAlerts(previousHealth, response)
                     previousHealth = response
@@ -146,6 +163,7 @@ class PulseViewModel(
                     }
                 },
                 onFailure = { error ->
+                    if (_uiState.value.activeConfig?.id != targetConfigId) return@fold
                     consecutiveFailures++
                     val isAuthError = error.message?.contains("Unauthorized", ignoreCase = true) == true ||
                         error.message?.contains("Storefront API Key", ignoreCase = true) == true
@@ -183,6 +201,15 @@ class PulseViewModel(
             return
         }
         val cleanUrl = url.trim().removeSuffix("/")
+        if (!PulseConfigRepository.isValidStorefrontUrl(cleanUrl)) {
+            _uiState.update {
+                it.copy(
+                    testIsSuccess = false,
+                    testFeedback = "Storefront URL must use https:// (http:// is allowed only for local loopback hosts).",
+                )
+            }
+            return
+        }
         val id = "store_${cleanUrl.hashCode()}_${name.hashCode()}"
         val config = StorefrontConnectionConfig(
             id = id,
@@ -316,7 +343,39 @@ class PulseViewModel(
         _uiState.update { it.copy(alerts = emptyList()) }
     }
 
+    fun confirmPendingDeepLinkPairing() {
+        val pending = _uiState.value.pendingDeepLinkPairing ?: return
+        val config = repository.importFromPairingPayload(pending)
+        val allConfigs = repository.getConfigs()
+
+        _uiState.update { current ->
+            current.copy(
+                configs = allConfigs,
+                activeConfig = config,
+                pendingDeepLinkPairing = null,
+                isPairingDialogOpen = false,
+                pairingError = null,
+                testFeedback = null,
+                health = null,
+                lastPingMs = null,
+                errorMessage = null,
+            )
+        }
+        previousHealth = null
+        refresh(forceRefresh = true)
+    }
+
+    fun dismissPendingDeepLinkPairing() {
+        _uiState.update { it.copy(pendingDeepLinkPairing = null) }
+    }
+
     private fun formatCurrentTime(): String {
         return "Just now"
+    }
+
+    override fun onCleared() {
+        pollingJob?.cancel()
+        apiClient.close()
+        super.onCleared()
     }
 }

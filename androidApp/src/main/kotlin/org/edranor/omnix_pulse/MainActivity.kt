@@ -15,7 +15,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         AndroidStorageContext.init(this)
-        intent?.dataString?.let { DeepLinkBridge.emit(it) }
+        if (savedInstanceState == null) {
+            intent?.dataString?.let { DeepLinkBridge.emit(it) }
+        }
 
         setContent {
             App()

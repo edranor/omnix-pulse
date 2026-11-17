@@ -149,6 +149,29 @@ class PulseConfigRepositoryTest {
     }
 
     @Test
+    fun testDeepLinkHostValidationAndHttpsEnforcement() {
+        // Reject non-pair authorities on omnixpulse:// URIs
+        val wrongHostUri =
+            "omnixpulse://evil?v=1&name=Bad&url=https%3A%2F%2Fomnix.rwscott.co.uk&token=omnix_pk_live_1"
+        assertNull(repository.parsePairingPayload(wrongHostUri))
+        assertTrue(repository.validatePairingPayload(wrongHostUri).isFailure)
+
+        // Reject cleartext HTTP on non-loopback domains
+        val cleartextUri =
+            "omnixpulse://pair?v=1&name=Shop&url=http%3A%2F%2Fomnix.rwscott.co.uk&token=omnix_pk_live_1"
+        assertTrue(repository.validatePairingPayload(cleartextUri).isFailure)
+        assertFalse(PulseConfigRepository.isValidStorefrontUrl("http://omnix.rwscott.co.uk"))
+
+        // Allow HTTPS and loopback HTTP development hosts
+        assertTrue(PulseConfigRepository.isValidStorefrontUrl("https://omnix.rwscott.co.uk"))
+        assertTrue(PulseConfigRepository.isValidStorefrontUrl("http://127.0.0.1:3000"))
+        assertTrue(PulseConfigRepository.isValidStorefrontUrl("http://localhost:3000"))
+        val localLoopbackUri =
+            "omnixpulse://pair?v=1&name=Dev&url=http%3A%2F%2F127.0.0.1%3A3000&token=omnix_pk_dev_1"
+        assertTrue(repository.validatePairingPayload(localLoopbackUri).isSuccess)
+    }
+
+    @Test
     fun testParseAndValidateOmnixPulseDeepLinkUri() {
         val uri =
             "omnixpulse://pair?v=1&name=Coins+on+a+Budget&url=https%3A%2F%2Fomnix.rwscott.co.uk&token=omnix_pk_live_12345"
