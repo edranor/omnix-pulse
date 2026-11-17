@@ -78,6 +78,7 @@ import org.edranor.omnix_pulse.theme.PulseBlue
 import org.edranor.omnix_pulse.theme.PulseGreen
 import org.edranor.omnix_pulse.theme.PulseNavy
 import org.edranor.omnix_pulse.theme.PulseRed
+import org.edranor.omnix_pulse.theme.pulseHeadingColor
 
 @Composable
 fun PulsePairingDialog(
@@ -134,7 +135,7 @@ fun PulsePairingDialog(
                         }
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
-                            Text("Storefront Pairing", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = PulseNavy)
+                            Text("Storefront Pairing", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = pulseHeadingColor())
                             Text("Connect Omnix Pulse to your shop", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -159,9 +160,9 @@ fun PulsePairingDialog(
                 ) {
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, tint = PulseNavy, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, tint = pulseHeadingColor(), modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Quick Pair with BackOffice", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = PulseNavy)
+                            Text("Quick Pair with BackOffice", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = pulseHeadingColor())
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
@@ -265,7 +266,7 @@ fun PulsePairingDialog(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 // Section 2: Manual Credentials Configuration
-                Text("Manual Configuration", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = PulseNavy)
+                Text("Manual Configuration", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = pulseHeadingColor())
                 Spacer(modifier = Modifier.height(8.dp))
 
                 OutlinedTextField(
@@ -369,7 +370,7 @@ fun PulsePairingDialog(
                     Spacer(modifier = Modifier.height(16.dp))
                     HorizontalDivider()
                     Spacer(modifier = Modifier.height(12.dp))
-                    Text("Configured Storefronts (${state.configs.size})", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = PulseNavy)
+                    Text("Configured Storefronts (${state.configs.size})", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = pulseHeadingColor())
                     Spacer(modifier = Modifier.height(6.dp))
 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

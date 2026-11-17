@@ -68,6 +68,9 @@ private val DarkColorScheme = darkColorScheme(
 )
 
 @Composable
+fun pulseHeadingColor(): Color = if (isSystemInDarkTheme()) Color(0xFFE2E8F0) else PulseNavy
+
+@Composable
 fun PulseTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,

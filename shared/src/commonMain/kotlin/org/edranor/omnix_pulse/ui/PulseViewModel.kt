@@ -19,6 +19,7 @@ package org.edranor.omnix_pulse.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +28,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.edranor.omnix_pulse.formatCurrentClockTime
+import kotlin.concurrent.Volatile
 import org.edranor.omnix_pulse.data.HealthResponse
 import org.edranor.omnix_pulse.data.PulseApiClient
 import org.edranor.omnix_pulse.data.PulseConfigRepository
@@ -59,7 +62,11 @@ data class PulseUiState(
 class PulseViewModel(
     private val repository: PulseConfigRepository = PulseConfigRepository(),
     private val apiClient: PulseApiClient = PulseApiClient(),
+    private val scopeOverride: CoroutineScope? = null,
 ) : ViewModel() {
+
+    private val scope: CoroutineScope
+        get() = scopeOverride ?: viewModelScope
 
     private val _uiState = MutableStateFlow(PulseUiState())
     val uiState: StateFlow<PulseUiState> = _uiState.asStateFlow()
@@ -67,10 +74,12 @@ class PulseViewModel(
     private var previousHealth: HealthResponse? = null
     private var pollingJob: Job? = null
     private var consecutiveFailures = 0
+    @Volatile
+    private var isAppInForeground: Boolean = true
 
     init {
         loadData()
-        viewModelScope.launch {
+        scope.launch {
             DeepLinkBridge.pendingPayload.collect { payload ->
                 if (!payload.isNullOrBlank()) {
                     DeepLinkBridge.consume()
@@ -116,12 +125,23 @@ class PulseViewModel(
         startPollingLoop()
     }
 
+    fun isInForeground(): Boolean = isAppInForeground
+
+    fun setAppForeground(inForeground: Boolean) {
+        val wasBackground = !isAppInForeground
+        isAppInForeground = inForeground
+        val state = _uiState.value
+        if (wasBackground && inForeground && state.isAutoPolling && state.activeConfig != null && !state.isPairingDialogOpen) {
+            refresh(forceRefresh = false, isBackground = true)
+        }
+    }
+
     private fun startPollingLoop() {
         pollingJob?.cancel()
-        pollingJob = viewModelScope.launch {
+        pollingJob = scope.launch {
             while (isActive) {
                 delay(_uiState.value.pollingIntervalSeconds * 1000L)
-                if (_uiState.value.isAutoPolling && _uiState.value.activeConfig != null) {
+                if (isAppInForeground && _uiState.value.isAutoPolling && _uiState.value.activeConfig != null && !_uiState.value.isPairingDialogOpen) {
                     refresh(forceRefresh = false, isBackground = true)
                 }
             }
@@ -131,7 +151,7 @@ class PulseViewModel(
     fun refresh(forceRefresh: Boolean = false, isBackground: Boolean = false) {
         val config = _uiState.value.activeConfig ?: return
         val targetConfigId = config.id
-        viewModelScope.launch {
+        scope.launch {
             if (!isBackground) {
                 _uiState.update { it.copy(isRefreshing = true, errorMessage = null) }
             }
@@ -296,7 +316,7 @@ class PulseViewModel(
     }
 
     fun testConnection(url: String, token: String) {
-        viewModelScope.launch {
+        scope.launch {
             _uiState.update { it.copy(isTestingConnection = true, testFeedback = null) }
             val result = apiClient.checkHealth(baseUrl = url, token = token, forceRefresh = false)
             result.fold(
@@ -370,7 +390,7 @@ class PulseViewModel(
     }
 
     private fun formatCurrentTime(): String {
-        return "Just now"
+        return formatCurrentClockTime()
     }
 
     override fun onCleared() {

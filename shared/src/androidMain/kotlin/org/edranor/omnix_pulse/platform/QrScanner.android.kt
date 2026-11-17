@@ -184,7 +184,7 @@ actual fun PlatformQrScannerDialog(
 
                     DisposableEffect(Unit) {
                         onDispose {
-                            holder.close()
+                            holder.dispose()
                         }
                     }
 
@@ -206,14 +206,19 @@ actual fun PlatformQrScannerDialog(
                                             width: Int,
                                             height: Int,
                                         ) {
-                                            startCameraQrScanner(
-                                                context = viewContext,
-                                                surfaceTexture = surfaceTexture,
-                                                holder = holder,
-                                                mainHandler = mainHandler,
-                                                onQrCodeScanned = onQrCodeScanned,
-                                                onError = { cameraError = it },
-                                            )
+                                            holder.stopSession()
+                                            val disposed = synchronized(holder.lock) { holder.isDisposed }
+                                            if (!disposed) {
+                                                cameraError = null
+                                                startCameraQrScanner(
+                                                    context = viewContext,
+                                                    surfaceTexture = surfaceTexture,
+                                                    holder = holder,
+                                                    mainHandler = mainHandler,
+                                                    onQrCodeScanned = onQrCodeScanned,
+                                                    onError = { cameraError = it },
+                                                )
+                                            }
                                         }
 
                                         override fun onSurfaceTextureSizeChanged(
@@ -223,7 +228,7 @@ actual fun PlatformQrScannerDialog(
                                         ) = Unit
 
                                         override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
-                                            holder.close()
+                                            holder.stopSession()
                                             return true
                                         }
 
@@ -286,11 +291,12 @@ private class CameraScannerHolder {
     var imageReader: ImageReader? = null
     var previewSurface: Surface? = null
     var handlerThread: HandlerThread? = null
-    var isClosed = false
+    var isDisposed = false
+    var sessionGeneration = 0
 
-    fun close() {
+    fun stopSession() {
         synchronized(lock) {
-            isClosed = true
+            sessionGeneration++
             try {
                 captureSession?.close()
             } catch (_: Exception) {
@@ -320,6 +326,13 @@ private class CameraScannerHolder {
             } catch (_: Exception) {
             }
             handlerThread = null
+        }
+    }
+
+    fun dispose() {
+        synchronized(lock) {
+            isDisposed = true
+            stopSession()
         }
     }
 }
@@ -392,8 +405,8 @@ private fun startCameraQrScanner(
         surfaceTexture.setDefaultBufferSize(previewSize.width, previewSize.height)
         val previewSurface = Surface(surfaceTexture)
 
-        synchronized(holder.lock) {
-            if (holder.isClosed) {
+        val sessionGen = synchronized(holder.lock) {
+            if (holder.isDisposed) {
                 imageReader.close()
                 previewSurface.release()
                 thread.quitSafely()
@@ -402,6 +415,7 @@ private fun startCameraQrScanner(
             holder.handlerThread = thread
             holder.imageReader = imageReader
             holder.previewSurface = previewSurface
+            holder.sessionGeneration
         }
 
         val supportsContinuousFocus = characteristics
@@ -413,7 +427,7 @@ private fun startCameraQrScanner(
             object : CameraDevice.StateCallback() {
                 override fun onOpened(camera: CameraDevice) {
                     synchronized(holder.lock) {
-                        if (holder.isClosed) {
+                        if (holder.isDisposed || holder.sessionGeneration != sessionGen) {
                             camera.close()
                             return
                         }
@@ -434,7 +448,7 @@ private fun startCameraQrScanner(
                             object : CameraCaptureSession.StateCallback() {
                                 override fun onConfigured(session: CameraCaptureSession) {
                                     synchronized(holder.lock) {
-                                        if (holder.isClosed) {
+                                        if (holder.isDisposed || holder.sessionGeneration != sessionGen) {
                                             session.close()
                                             return
                                         }
@@ -460,10 +474,12 @@ private fun startCameraQrScanner(
 
                 override fun onDisconnected(camera: CameraDevice) {
                     camera.close()
+                    holder.stopSession()
                 }
 
                 override fun onError(camera: CameraDevice, error: Int) {
                     camera.close()
+                    holder.stopSession()
                     mainHandler.post { onError("Camera error ($error).") }
                 }
             },

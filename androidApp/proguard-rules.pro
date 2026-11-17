@@ -19,3 +19,23 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# kotlinx.serialization runtime & generated serializers
+-keepattributes *Annotation*,InnerClasses
+-dontnote kotlinx.serialization.AnnotationsKt
+-keepclassmembers class kotlinx.serialization.json.** {
+    *** Companion;
+}
+-keepclasseswithmembers class * {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keep,includedescriptorclasses class org.edranor.omnix_pulse.data.**$$serializer { *; }
+-keepclassmembers class org.edranor.omnix_pulse.data.** {
+    *** Companion;
+}
+
+# Ktor / Coroutines / ZXing
+-keep class io.ktor.** { *; }
+-dontwarn io.ktor.**
+-dontwarn kotlinx.coroutines.**
+-dontwarn com.google.zxing.**

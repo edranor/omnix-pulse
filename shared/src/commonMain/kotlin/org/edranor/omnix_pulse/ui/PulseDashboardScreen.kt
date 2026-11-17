@@ -91,6 +91,7 @@ import org.edranor.omnix_pulse.theme.PulseBlue
 import org.edranor.omnix_pulse.theme.PulseGreen
 import org.edranor.omnix_pulse.theme.PulseNavy
 import org.edranor.omnix_pulse.theme.PulseRed
+import org.edranor.omnix_pulse.theme.pulseHeadingColor
 
 @Composable
 fun PulseDashboardScreen(
@@ -426,7 +427,7 @@ fun PulseDashboardScreen(
                     count = awaitingPayment,
                     subtitle = if (awaitingPayment > 0) "Active holds" else "No unpaid orders",
                     icon = Icons.Outlined.Sell,
-                    color = if (awaitingPayment > 0) PulseNavy else MaterialTheme.colorScheme.outline,
+                    color = if (awaitingPayment > 0) pulseHeadingColor() else MaterialTheme.colorScheme.outline,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -523,7 +524,7 @@ fun PulseDashboardScreen(
                                 text = "${shopFloor?.activeCollectorSessions ?: 0}",
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = PulseNavy,
+                                color = pulseHeadingColor(),
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
@@ -532,7 +533,7 @@ fun PulseDashboardScreen(
                                 text = "${shopFloor?.verifiedCollectors ?: 0}",
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = PulseNavy,
+                                color = pulseHeadingColor(),
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
@@ -593,7 +594,7 @@ fun PulseDashboardScreen(
                                 text = "${catalog?.activeCount ?: 0} items",
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = PulseNavy,
+                                color = pulseHeadingColor(),
                             )
                             val currencySym = if (catalog?.currency == "GBP") "£" else if (catalog?.currency == "EUR") "€" else "$"
                             Text(
@@ -609,7 +610,7 @@ fun PulseDashboardScreen(
                                 text = "${catalog?.totalListedCount ?: 0}",
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = PulseNavy,
+                                color = pulseHeadingColor(),
                             )
                             Text(
                                 text = "${catalog?.soldCount ?: 0} sold, ${catalog?.reservedCount ?: 0} on hold",
@@ -640,7 +641,7 @@ fun PulseDashboardScreen(
                                     text = "Zero-Result Buyer Searches (${zeroSearches.size})",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 12.sp,
-                                    color = PulseNavy,
+                                    color = pulseHeadingColor(),
                                 )
                             }
                             Icon(
@@ -672,7 +673,7 @@ fun PulseDashboardScreen(
                                             text = item.query,
                                             fontWeight = FontWeight.SemiBold,
                                             fontSize = 11.sp,
-                                            color = PulseNavy,
+                                            color = pulseHeadingColor(),
                                         )
                                         Text(
                                             text = "${item.count} searches",
@@ -716,7 +717,7 @@ fun PulseDashboardScreen(
                                 text = "System & Hardware Integrity",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
-                                color = PulseNavy,
+                                color = pulseHeadingColor(),
                             )
                         }
                         Icon(
@@ -842,7 +843,7 @@ private fun IntegrityRow(
             text = value,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (isWarning) PulseRed else PulseNavy,
+            color = if (isWarning) PulseRed else pulseHeadingColor(),
         )
     }
 }
@@ -971,7 +972,7 @@ private fun BackofficeSyncCard(
                             text = visuals.title,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
-                            color = if (visuals.color == PulseRed) PulseRed else PulseNavy,
+                            color = if (visuals.color == PulseRed) PulseRed else pulseHeadingColor(),
                         )
                         if (!visuals.subtitle.isNullOrBlank()) {
                             Text(

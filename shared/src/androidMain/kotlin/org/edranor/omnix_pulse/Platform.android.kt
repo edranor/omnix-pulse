@@ -7,3 +7,6 @@ class AndroidPlatform : Platform {
 }
 
 actual fun getPlatform(): Platform = AndroidPlatform()
+
+actual fun formatCurrentClockTime(): String =
+    java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.UK).format(java.util.Date())

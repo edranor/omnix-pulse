@@ -17,11 +17,19 @@
 
 package org.edranor.omnix_pulse
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.serialization.json.Json
 import org.edranor.omnix_pulse.data.HealthResponse
+import org.edranor.omnix_pulse.data.InMemoryKeyValueStorage
+import org.edranor.omnix_pulse.data.PulseConfigRepository
 import org.edranor.omnix_pulse.data.formatRelativeAge
+import org.edranor.omnix_pulse.ui.PulseViewModel
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -213,5 +221,29 @@ class PulseModelsTest {
         assertEquals("14m ago", formatRelativeAge(840L))
         assertEquals("5h 30m ago", formatRelativeAge(19800L))
         assertEquals("2d 3h ago", formatRelativeAge(2 * 86400L + 3 * 3600L))
+    }
+
+    @Test
+    fun testClockTimeFormatAndViewModelForegroundLifecycle() {
+        val clock = formatCurrentClockTime()
+        assertTrue(
+            Regex("^\\d{2}:\\d{2}:\\d{2}$").matches(clock),
+            "Expected HH:mm:ss clock string, got '$clock'",
+        )
+
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val vm = PulseViewModel(
+                repository = PulseConfigRepository(InMemoryKeyValueStorage()),
+                scopeOverride = testScope,
+            )
+            assertTrue(vm.isInForeground())
+            vm.setAppForeground(false)
+            assertFalse(vm.isInForeground())
+            vm.setAppForeground(true)
+            assertTrue(vm.isInForeground())
+        } finally {
+            testScope.cancel()
+        }
     }
 }
