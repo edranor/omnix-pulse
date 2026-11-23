@@ -190,4 +190,31 @@ class PulseApiClientTest {
             apiDowngrade.close()
         }
     }
+
+    @Test
+    fun testRejectsCleartextHttpForNonLoopbackAndAllowsLoopbackHttp() = runBlocking {
+        val (apiCleartext, engineCleartext) = createClient {
+            ScriptedResponse(status = HttpStatusCode.OK, body = """{"status":"ok"}""")
+        }
+        try {
+            val result = apiCleartext.checkHealth("http://shop.example.com", "omnix_pk_secret")
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull()?.message?.contains("HTTPS") == true)
+            assertEquals(0, engineCleartext.recordedRequests.size, "Non-loopback http:// must be rejected before sending")
+        } finally {
+            apiCleartext.close()
+        }
+
+        val (apiLoopback, engineLoopback) = createClient {
+            ScriptedResponse(status = HttpStatusCode.OK, body = """{"status":"ok","healthStatus":"ok","listingCount":3}""")
+        }
+        try {
+            val result = apiLoopback.checkHealth("http://127.0.0.1:3000", "omnix_pk_secret")
+            assertTrue(result.isSuccess)
+            assertEquals(3, result.getOrNull()?.first?.listingCount)
+            assertEquals(1, engineLoopback.recordedRequests.size)
+        } finally {
+            apiLoopback.close()
+        }
+    }
 }

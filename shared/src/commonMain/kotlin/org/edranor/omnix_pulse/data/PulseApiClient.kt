@@ -163,21 +163,12 @@ class PulseApiClient(
     private fun isLoopbackHost(host: String?): Boolean =
         host in setOf("localhost", "127.0.0.1", "::1", "10.0.2.2")
 
-    private fun normalizeRequestBaseUrl(baseUrl: String): String {
-        val trimmed = baseUrl.trim().removeSuffix("/")
-        val origin = parseOrigin(trimmed) ?: return trimmed
-        if (origin.scheme == "http" && !isLoopbackHost(origin.host)) {
-            return "https://" + trimmed.substring(7)
-        }
-        return trimmed
-    }
-
     private suspend fun executeCheckHealth(
         baseUrl: String,
         token: String,
         forceRefresh: Boolean = false,
     ): Result<Pair<HealthResponse, Long>> {
-        val cleanUrl = normalizeRequestBaseUrl(baseUrl)
+        val cleanUrl = baseUrl.trim().removeSuffix("/")
         val origin = parseOrigin(cleanUrl)
             ?: return Result.failure(
                 IllegalArgumentException("Invalid storefront URL. Use https://host[:port] without embedded credentials."),
