@@ -255,8 +255,18 @@ class PulseViewModel(
             token = token.trim(),
             isDefault = true,
         )
-        repository.saveConfig(config)
-        repository.setActiveConfigId(config.id)
+        runCatching {
+            repository.saveConfig(config)
+            repository.setActiveConfigId(config.id)
+        }.onFailure { err ->
+            _uiState.update {
+                it.copy(
+                    testIsSuccess = false,
+                    testFeedback = "Unable to save credentials securely: ${err.message ?: "storage error"}",
+                )
+            }
+            return
+        }
 
         val allConfigs = repository.getConfigs()
         resetActiveSessionState()
@@ -283,7 +293,11 @@ class PulseViewModel(
         val payload = validation.getOrElse { error ->
             return error.message ?: "Invalid pairing QR code or link. Scan the QR code from BackOffice Settings -> Pair Omnix Pulse App."
         }
-        val config = repository.importFromPairingPayload(payload)
+        val config = runCatching {
+            repository.importFromPairingPayload(payload)
+        }.getOrElse { error ->
+            return "Unable to save credentials securely: ${error.message ?: "storage error"}"
+        }
         val allConfigs = repository.getConfigs()
 
         resetActiveSessionState()
@@ -309,7 +323,14 @@ class PulseViewModel(
     fun importQrPayload(jsonText: String): Boolean = validateAndImportQrPayload(jsonText) == null
 
     fun selectStorefront(id: String) {
-        repository.setActiveConfigId(id)
+        runCatching {
+            repository.setActiveConfigId(id)
+        }.onFailure { err ->
+            _uiState.update {
+                it.copy(pairingError = "Unable to update active storefront: ${err.message ?: "storage error"}")
+            }
+            return
+        }
         val active = repository.getActiveConfig()
         resetActiveSessionState()
         _uiState.update { current ->
@@ -328,7 +349,14 @@ class PulseViewModel(
 
     fun deleteStorefront(id: String) {
         val previousActiveId = _uiState.value.activeConfig?.id
-        repository.removeConfig(id)
+        runCatching {
+            repository.removeConfig(id)
+        }.onFailure { err ->
+            _uiState.update {
+                it.copy(pairingError = "Unable to delete storefront: ${err.message ?: "storage error"}")
+            }
+            return
+        }
         val allConfigs = repository.getConfigs()
         val active = repository.getActiveConfig()
         val activeChanged = previousActiveId != active?.id
@@ -411,7 +439,18 @@ class PulseViewModel(
 
     fun confirmPendingDeepLinkPairing() {
         val pending = _uiState.value.pendingDeepLinkPairing ?: return
-        val config = repository.importFromPairingPayload(pending)
+        val config = runCatching {
+            repository.importFromPairingPayload(pending)
+        }.getOrElse { err ->
+            _uiState.update {
+                it.copy(
+                    pendingDeepLinkPairing = null,
+                    isPairingDialogOpen = true,
+                    pairingError = "Unable to save credentials securely: ${err.message ?: "storage error"}",
+                )
+            }
+            return
+        }
         val allConfigs = repository.getConfigs()
 
         resetActiveSessionState()

@@ -28,6 +28,7 @@ import org.edranor.omnix_pulse.data.ActionQueueMetricsDto
 import org.edranor.omnix_pulse.data.BackofficeSyncMetricsDto
 import org.edranor.omnix_pulse.data.HealthResponse
 import org.edranor.omnix_pulse.data.InMemoryKeyValueStorage
+import org.edranor.omnix_pulse.data.KeyValueStorage
 import org.edranor.omnix_pulse.data.PulseConfigRepository
 import org.edranor.omnix_pulse.data.PulseHealthClient
 import org.edranor.omnix_pulse.data.StorefrontConnectionConfig
@@ -35,6 +36,8 @@ import org.edranor.omnix_pulse.data.StorefrontHealthMetricsDto
 import org.edranor.omnix_pulse.ui.PulseViewModel
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class PulseViewModelTest {
@@ -277,6 +280,35 @@ class PulseViewModelTest {
             assertEquals(75, vm.uiState.value.health?.listingCount)
             assertTrue(vm.uiState.value.alerts.any { it.title == "New Sale Ready" })
             assertEquals(callsBefore, client.callCount, "Deleting an inactive storefront should not force a refresh")
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun testSecureStorageWriteFailureSurfacesErrorInsteadOfCrashing() = runBlocking {
+        val failingStorage = object : KeyValueStorage by InMemoryKeyValueStorage() {
+            override fun putString(key: String, value: String) {
+                throw IllegalStateException("Keystore unavailable")
+            }
+        }
+        val repo = PulseConfigRepository(failingStorage)
+        val client = ScriptedHealthClient { _, _, _, _ ->
+            Result.success(HealthResponse() to 10L)
+        }
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val vm = PulseViewModel(repository = repo, apiClient = client, scopeOverride = testScope)
+
+            vm.saveStorefront("Shop", "https://shop.example.com", "omnix_pk_live_1")
+            assertFalse(vm.uiState.value.testIsSuccess)
+            assertTrue(vm.uiState.value.testFeedback?.contains("Keystore unavailable") == true)
+
+            val qrError = vm.validateAndImportQrPayload(
+                """{"v":1,"name":"Shop","url":"https://shop.example.com","token":"omnix_pk_live_1"}""",
+            )
+            assertNotNull(qrError)
+            assertTrue(qrError.contains("Keystore unavailable"))
         } finally {
             testScope.cancel()
         }
