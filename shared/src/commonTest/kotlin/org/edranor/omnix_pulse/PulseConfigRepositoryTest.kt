@@ -197,4 +197,23 @@ class PulseConfigRepositoryTest {
         assertTrue(rejected.isFailure)
         assertTrue(rejected.exceptionOrNull()?.message?.contains("Storefront admin key") == true)
     }
+
+    @Test
+    fun testRenamingStorefrontWithSameUrlUpdatesInPlaceWithoutDuplicates() {
+        val payload1 = repository.parsePairingPayload(
+            """{"v":1,"name":"Original Shop","url":"https://shop.example.com/","token":"omnix_pk_1"}""",
+        )!!
+        val first = repository.importFromPairingPayload(payload1)
+
+        val payload2 = repository.parsePairingPayload(
+            """{"v":1,"name":"Renamed Shop","url":"https://SHOP.example.com","token":"omnix_pk_2"}""",
+        )!!
+        val updated = repository.importFromPairingPayload(payload2)
+
+        assertEquals(first.id, updated.id)
+        val all = repository.getConfigs()
+        assertEquals(1, all.size, "Renaming storefront for the same URL must not create a duplicate")
+        assertEquals("Renamed Shop", all[0].name)
+        assertEquals("omnix_pk_2", all[0].token)
+    }
 }

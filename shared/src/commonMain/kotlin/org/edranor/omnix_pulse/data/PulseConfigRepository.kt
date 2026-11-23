@@ -37,6 +37,16 @@ class PulseConfigRepository(
         private const val DEFAULT_INTERVAL_SECONDS = 15
         private val LOOPBACK_HOSTS = setOf("localhost", "127.0.0.1", "::1", "10.0.2.2")
 
+        fun storefrontIdForUrl(url: String): String {
+            val normalized = url.trim().removeSuffix("/").lowercase()
+            var hash = -3750763034362895579L // FNV-1a 64-bit offset basis
+            for (b in normalized.encodeToByteArray()) {
+                hash = (hash xor (b.toLong() and 0xffL)) * 1099511628211L
+            }
+            val hex = hash.toULong().toString(16).padStart(16, '0')
+            return "store_$hex"
+        }
+
         fun isValidStorefrontUrl(url: String): Boolean {
             val trimmed = url.trim().removeSuffix("/")
             if (trimmed.isBlank() || trimmed.any { it.isWhitespace() }) return false
@@ -86,7 +96,12 @@ class PulseConfigRepository(
 
     fun saveConfig(config: StorefrontConnectionConfig) {
         val current = getConfigs().toMutableList()
-        val index = current.indexOfFirst { it.id == config.id }
+        val normalizedUrl = config.url.trim().removeSuffix("/")
+        val index = current.indexOfFirst {
+            it.id == config.id ||
+                it.url.trim().removeSuffix("/").equals(normalizedUrl, ignoreCase = true)
+        }
+        val existingId = if (index >= 0) current[index].id else config.id
         if (index >= 0) {
             current[index] = config
         } else {
@@ -95,7 +110,8 @@ class PulseConfigRepository(
         val serialized = json.encodeToString(ListSerializer(StorefrontConnectionConfig.serializer()), current)
         storage.putString(KEY_CONFIGS, serialized)
 
-        if (storage.getString(KEY_ACTIVE_ID, "").isBlank() || config.isDefault) {
+        val currentActive = storage.getString(KEY_ACTIVE_ID, "")
+        if (currentActive.isBlank() || config.isDefault || currentActive == existingId) {
             setActiveConfigId(config.id)
         }
     }
@@ -213,7 +229,7 @@ class PulseConfigRepository(
 
     fun importFromPairingPayload(payload: PulsePairingPayload): StorefrontConnectionConfig {
         val cleanUrl = payload.url.trim().removeSuffix("/")
-        val id = "store_${cleanUrl.hashCode()}_${payload.name.hashCode()}"
+        val id = storefrontIdForUrl(cleanUrl)
         val config = StorefrontConnectionConfig(
             id = id,
             name = payload.name.ifBlank { "Omnix Storefront" },

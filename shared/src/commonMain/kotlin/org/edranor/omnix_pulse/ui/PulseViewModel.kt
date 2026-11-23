@@ -248,7 +248,7 @@ class PulseViewModel(
             }
             return
         }
-        val id = "store_${cleanUrl.hashCode()}_${name.hashCode()}"
+        val id = PulseConfigRepository.storefrontIdForUrl(cleanUrl)
         val config = StorefrontConnectionConfig(
             id = id,
             name = name.ifBlank { "Omnix Storefront" },
