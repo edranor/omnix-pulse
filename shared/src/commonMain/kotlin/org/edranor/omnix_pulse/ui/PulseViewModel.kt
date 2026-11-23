@@ -220,6 +220,13 @@ class PulseViewModel(
         _uiState.update { it.copy(isPairingDialogOpen = false, pairingError = null, testFeedback = null) }
     }
 
+    private fun resetActiveSessionState() {
+        refreshJob?.cancel()
+        refreshGeneration++
+        previousHealth = null
+        consecutiveFailures = 0
+    }
+
     fun saveStorefront(name: String, url: String, token: String) {
         if (PulseApiClient.isStorefrontAdminToken(token)) {
             _uiState.update {
@@ -252,6 +259,7 @@ class PulseViewModel(
         repository.setActiveConfigId(config.id)
 
         val allConfigs = repository.getConfigs()
+        resetActiveSessionState()
         _uiState.update { current ->
             current.copy(
                 configs = allConfigs,
@@ -259,11 +267,14 @@ class PulseViewModel(
                 isPairingDialogOpen = false,
                 pairingError = null,
                 testFeedback = null,
+                isRefreshing = false,
                 health = null,
+                lastPingMs = null,
+                lastUpdatedText = null,
                 errorMessage = null,
+                alerts = emptyList(),
             )
         }
-        previousHealth = null
         refresh(forceRefresh = true)
     }
 
@@ -275,6 +286,7 @@ class PulseViewModel(
         val config = repository.importFromPairingPayload(payload)
         val allConfigs = repository.getConfigs()
 
+        resetActiveSessionState()
         _uiState.update { current ->
             current.copy(
                 configs = allConfigs,
@@ -282,11 +294,14 @@ class PulseViewModel(
                 isPairingDialogOpen = false,
                 pairingError = null,
                 testFeedback = null,
+                isRefreshing = false,
                 health = null,
+                lastPingMs = null,
+                lastUpdatedText = null,
                 errorMessage = null,
+                alerts = emptyList(),
             )
         }
-        previousHealth = null
         refresh(forceRefresh = true)
         return null
     }
@@ -296,31 +311,52 @@ class PulseViewModel(
     fun selectStorefront(id: String) {
         repository.setActiveConfigId(id)
         val active = repository.getActiveConfig()
+        resetActiveSessionState()
         _uiState.update { current ->
             current.copy(
                 activeConfig = active,
+                isRefreshing = false,
                 health = null,
                 lastPingMs = null,
+                lastUpdatedText = null,
                 errorMessage = null,
+                alerts = emptyList(),
             )
         }
-        previousHealth = null
         refresh(forceRefresh = true)
     }
 
     fun deleteStorefront(id: String) {
+        val previousActiveId = _uiState.value.activeConfig?.id
         repository.removeConfig(id)
         val allConfigs = repository.getConfigs()
         val active = repository.getActiveConfig()
+        val activeChanged = previousActiveId != active?.id
+
+        if (activeChanged) {
+            resetActiveSessionState()
+        }
 
         _uiState.update { current ->
-            current.copy(
-                configs = allConfigs,
-                activeConfig = active,
-                health = if (active == null) null else current.health,
-            )
+            if (activeChanged) {
+                current.copy(
+                    configs = allConfigs,
+                    activeConfig = active,
+                    isRefreshing = false,
+                    health = null,
+                    lastPingMs = null,
+                    lastUpdatedText = null,
+                    errorMessage = null,
+                    alerts = emptyList(),
+                )
+            } else {
+                current.copy(
+                    configs = allConfigs,
+                    activeConfig = active,
+                )
+            }
         }
-        if (active != null) {
+        if (activeChanged && active != null) {
             refresh(forceRefresh = true)
         }
     }
@@ -378,6 +414,7 @@ class PulseViewModel(
         val config = repository.importFromPairingPayload(pending)
         val allConfigs = repository.getConfigs()
 
+        resetActiveSessionState()
         _uiState.update { current ->
             current.copy(
                 configs = allConfigs,
@@ -386,12 +423,14 @@ class PulseViewModel(
                 isPairingDialogOpen = false,
                 pairingError = null,
                 testFeedback = null,
+                isRefreshing = false,
                 health = null,
                 lastPingMs = null,
+                lastUpdatedText = null,
                 errorMessage = null,
+                alerts = emptyList(),
             )
         }
-        previousHealth = null
         refresh(forceRefresh = true)
     }
 

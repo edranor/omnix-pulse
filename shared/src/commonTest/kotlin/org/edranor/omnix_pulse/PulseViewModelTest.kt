@@ -24,14 +24,18 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import org.edranor.omnix_pulse.data.ActionQueueMetricsDto
+import org.edranor.omnix_pulse.data.BackofficeSyncMetricsDto
 import org.edranor.omnix_pulse.data.HealthResponse
 import org.edranor.omnix_pulse.data.InMemoryKeyValueStorage
 import org.edranor.omnix_pulse.data.PulseConfigRepository
 import org.edranor.omnix_pulse.data.PulseHealthClient
 import org.edranor.omnix_pulse.data.StorefrontConnectionConfig
+import org.edranor.omnix_pulse.data.StorefrontHealthMetricsDto
 import org.edranor.omnix_pulse.ui.PulseViewModel
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class PulseViewModelTest {
 
@@ -151,6 +155,128 @@ class PulseViewModelTest {
             // Stale first response must never overwrite newer manual refresh state
             assertEquals(42, vm.uiState.value.health?.listingCount)
             assertEquals(25L, vm.uiState.value.lastPingMs)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun testDeleteActiveStorefrontResetsStateAndDoesNotDiffAgainstPreviousStore() = runBlocking {
+        val storeAHealth = HealthResponse(
+            listingCount = 50,
+            metrics = StorefrontHealthMetricsDto(
+                actionQueue = ActionQueueMetricsDto(ordersReadyToDispatch = 2),
+                backofficeSync = BackofficeSyncMetricsDto(status = "in_sync", daemonOnline = true),
+            ),
+        )
+        val storeBHealth = HealthResponse(
+            listingCount = 12,
+            metrics = StorefrontHealthMetricsDto(
+                actionQueue = ActionQueueMetricsDto(ordersReadyToDispatch = 0),
+                backofficeSync = BackofficeSyncMetricsDto(status = "offline", daemonOnline = false, ageSeconds = 3600L),
+            ),
+        )
+
+        val client = ScriptedHealthClient { _, baseUrl, _, _ ->
+            if (baseUrl.contains("store-a")) {
+                Result.success(storeAHealth to 30L)
+            } else {
+                Result.success(storeBHealth to 45L)
+            }
+        }
+
+        val repo = PulseConfigRepository(InMemoryKeyValueStorage()).apply {
+            saveConfig(
+                StorefrontConnectionConfig(
+                    id = "store_a",
+                    name = "Store A",
+                    url = "https://store-a.example.com",
+                    token = "omnix_pk_a",
+                    isDefault = true,
+                ),
+            )
+            saveConfig(
+                StorefrontConnectionConfig(
+                    id = "store_b",
+                    name = "Store B",
+                    url = "https://store-b.example.com",
+                    token = "omnix_pk_b",
+                    isDefault = false,
+                ),
+            )
+        }
+
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val vm = PulseViewModel(repository = repo, apiClient = client, scopeOverride = testScope)
+            awaitCondition { vm.uiState.value.health?.listingCount == 50 }
+            assertTrue(vm.uiState.value.alerts.any { it.title == "New Sale Ready" })
+
+            // Deleting active Store A switches to Store B; Store A's alerts and previousHealth must be cleared
+            vm.deleteStorefront("store_a")
+            awaitCondition { vm.uiState.value.health?.listingCount == 12 }
+
+            assertEquals("store_b", vm.uiState.value.activeConfig?.id)
+            assertEquals(12, vm.uiState.value.health?.listingCount)
+            assertTrue(
+                vm.uiState.value.alerts.none { it.title == "New Sale Ready" },
+                "Alerts from deleted Store A should be cleared",
+            )
+            assertTrue(
+                vm.uiState.value.alerts.none { it.title == "BackOffice Sync Offline" },
+                "Store B's initial offline state must not be diffed against Store A's previous in_sync state",
+            )
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun testDeleteInactiveStorefrontPreservesActiveStoreState() = runBlocking {
+        val storeAHealth = HealthResponse(
+            listingCount = 75,
+            metrics = StorefrontHealthMetricsDto(
+                actionQueue = ActionQueueMetricsDto(ordersReadyToDispatch = 1),
+            ),
+        )
+        val client = ScriptedHealthClient { _, _, _, _ ->
+            Result.success(storeAHealth to 20L)
+        }
+
+        val repo = PulseConfigRepository(InMemoryKeyValueStorage()).apply {
+            saveConfig(
+                StorefrontConnectionConfig(
+                    id = "store_a",
+                    name = "Store A",
+                    url = "https://store-a.example.com",
+                    token = "omnix_pk_a",
+                    isDefault = true,
+                ),
+            )
+            saveConfig(
+                StorefrontConnectionConfig(
+                    id = "store_b",
+                    name = "Store B",
+                    url = "https://store-b.example.com",
+                    token = "omnix_pk_b",
+                    isDefault = false,
+                ),
+            )
+        }
+
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val vm = PulseViewModel(repository = repo, apiClient = client, scopeOverride = testScope)
+            awaitCondition { vm.uiState.value.health?.listingCount == 75 }
+            val callsBefore = client.callCount
+
+            vm.deleteStorefront("store_b")
+            delay(50L)
+
+            assertEquals("store_a", vm.uiState.value.activeConfig?.id)
+            assertEquals(75, vm.uiState.value.health?.listingCount)
+            assertTrue(vm.uiState.value.alerts.any { it.title == "New Sale Ready" })
+            assertEquals(callsBefore, client.callCount, "Deleting an inactive storefront should not force a refresh")
         } finally {
             testScope.cancel()
         }
