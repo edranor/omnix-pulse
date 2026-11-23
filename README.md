@@ -36,7 +36,7 @@
 
 ## Project Structure
 
-- `/shared` — Compose Multiplatform shared code (`commonMain`: UI, `PulseViewModel`, `PulseApiClient`, `PulseDiffEngine`, `PulseConfigRepository`, `DeepLinkBridge`; `androidMain` & `iosMain`: `KeyValueStorage` via `SharedPreferences` / `NSUserDefaults`, `QrScanner`, Ktor engines). Targets `androidLibrary` (`minSdk 24`), `iosArm64`, and `iosSimulatorArm64`.
+- `/shared` — Compose Multiplatform shared code (`commonMain`: UI, `PulseViewModel`, `PulseApiClient`, `PulseDiffEngine`, `PulseConfigRepository`, `DeepLinkBridge`; `androidMain` & `iosMain`: `KeyValueStorage` via Android Keystore AES-256-GCM / iOS Keychain, `QrScanner`, Ktor engines). Targets `androidLibrary` (`minSdk 24`), `iosArm64`, and `iosSimulatorArm64`.
 - `/androidApp` — Android application (`applicationId = "org.edranor.omnix_pulse"`, `MainActivity.kt`, camera permissions, `omnixpulse://pair` intent filter).
 - `/iosApp` — Xcode SwiftUI host (`iOSApp.swift`, `ContentView.swift`, `Info.plist`).
 
