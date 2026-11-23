@@ -45,7 +45,6 @@ data class PulseUiState(
     val configs: List<StorefrontConnectionConfig> = emptyList(),
     val isPairingDialogOpen: Boolean = false,
     val pairingError: String? = null,
-    val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
     val health: HealthResponse? = null,
     val lastPingMs: Long? = null,
@@ -194,7 +193,6 @@ class PulseViewModel(
                     val timeStr = formatCurrentTime()
                     _uiState.update { current ->
                         current.copy(
-                            isLoading = false,
                             isRefreshing = false,
                             health = response,
                             lastPingMs = latencyMs,
@@ -213,7 +211,6 @@ class PulseViewModel(
                     val shouldShowError = !isBackground || isAuthError || consecutiveFailures >= 2 || _uiState.value.health == null
                     _uiState.update { current ->
                         current.copy(
-                            isLoading = false,
                             isRefreshing = false,
                             errorMessage = if (shouldShowError) (error.message ?: "Failed to connect to storefront.") else current.errorMessage,
                             lastPingMs = if (shouldShowError) null else current.lastPingMs,
@@ -332,8 +329,6 @@ class PulseViewModel(
         return null
     }
 
-    fun importQrPayload(jsonText: String): Boolean = validateAndImportQrPayload(jsonText) == null
-
     fun selectStorefront(id: String) {
         runCatching {
             repository.setActiveConfigId(id)
@@ -428,11 +423,6 @@ class PulseViewModel(
         }
     }
 
-    fun toggleAutoPolling() {
-        val newAuto = !_uiState.value.isAutoPolling
-        _uiState.update { it.copy(isAutoPolling = newAuto) }
-    }
-
     fun setPollingInterval(seconds: Int) {
         repository.setPollingIntervalSeconds(seconds)
         _uiState.update { it.copy(pollingIntervalSeconds = seconds) }
@@ -443,10 +433,6 @@ class PulseViewModel(
         _uiState.update { current ->
             current.copy(alerts = current.alerts.filterNot { it.id == alertId })
         }
-    }
-
-    fun clearAllAlerts() {
-        _uiState.update { it.copy(alerts = emptyList()) }
     }
 
     fun confirmPendingDeepLinkPairing() {

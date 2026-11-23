@@ -490,7 +490,7 @@ fun PulseDashboardScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (activeCheckout > 0) "$activeCheckout Buyer in Checkout" else "No Active Checkout Locks",
+                                text = checkoutLocksLabel(activeCheckout),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
                                 color = if (activeCheckout > 0) PulseAmber else MaterialTheme.colorScheme.onSurface,
@@ -557,7 +557,7 @@ fun PulseDashboardScreen(
                                 }
                             }
                             val revenue = shopFloor?.soldRevenueLast30Days ?: 0.0
-                            val currencySym = if (catalog?.currency == "GBP") "£" else if (catalog?.currency == "EUR") "€" else "$"
+                            val currencySym = currencySymbol(catalog?.currency)
                             Text(
                                 text = "Rev: ${formatAmount(revenue, currencySym)}",
                                 fontSize = 10.sp,
@@ -596,7 +596,7 @@ fun PulseDashboardScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = pulseHeadingColor(),
                             )
-                            val currencySym = if (catalog?.currency == "GBP") "£" else if (catalog?.currency == "EUR") "€" else "$"
+                            val currencySym = currencySymbol(catalog?.currency)
                             Text(
                                 text = "${formatAmount(catalog?.activeCatalogValue ?: 0.0, currencySym)} value",
                                 fontSize = 11.sp,
@@ -1144,6 +1144,18 @@ private fun BackofficeSyncCard(
             }
         }
     }
+}
+
+internal fun currencySymbol(currency: String?): String = when (currency?.uppercase()) {
+    "GBP" -> "£"
+    "EUR" -> "€"
+    else -> "$"
+}
+
+internal fun checkoutLocksLabel(activeCheckout: Int): String = when {
+    activeCheckout <= 0 -> "No Active Checkout Locks"
+    activeCheckout == 1 -> "1 Buyer in Checkout"
+    else -> "$activeCheckout Buyers in Checkout"
 }
 
 internal fun formatAmount(amount: Double, symbol: String): String {

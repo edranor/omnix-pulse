@@ -27,6 +27,8 @@ import org.edranor.omnix_pulse.data.InMemoryKeyValueStorage
 import org.edranor.omnix_pulse.data.PulseConfigRepository
 import org.edranor.omnix_pulse.data.formatRelativeAge
 import org.edranor.omnix_pulse.ui.PulseViewModel
+import org.edranor.omnix_pulse.ui.checkoutLocksLabel
+import org.edranor.omnix_pulse.ui.currencySymbol
 import org.edranor.omnix_pulse.ui.formatAmount
 import org.edranor.omnix_pulse.ui.formatMb
 import kotlin.test.Test
@@ -260,5 +262,14 @@ class PulseModelsTest {
         assertEquals("1239.8", formatMb(1239.75))
         assertEquals("-0.4", formatMb(-0.36))
         assertEquals("0.0", formatMb(Double.POSITIVE_INFINITY))
+
+        assertEquals("£", currencySymbol("GBP"))
+        assertEquals("€", currencySymbol("eur"))
+        assertEquals("$", currencySymbol("USD"))
+        assertEquals("$", currencySymbol(null))
+
+        assertEquals("No Active Checkout Locks", checkoutLocksLabel(0))
+        assertEquals("1 Buyer in Checkout", checkoutLocksLabel(1))
+        assertEquals("3 Buyers in Checkout", checkoutLocksLabel(3))
     }
 }
