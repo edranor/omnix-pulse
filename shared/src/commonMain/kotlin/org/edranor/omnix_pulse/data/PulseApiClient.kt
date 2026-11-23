@@ -90,7 +90,8 @@ class PulseApiClient(
             if (result.isSuccess) return result
             val ex = result.exceptionOrNull() as? Exception ?: Exception("Unknown error")
             val msg = ex.message.orEmpty()
-            if (msg.contains("Unauthorized") ||
+            if (ex is IllegalArgumentException ||
+                msg.contains("Unauthorized") ||
                 msg.contains("Storefront API Key") ||
                 msg.contains("HTTP 404") ||
                 msg.contains("HTTP 503")
@@ -109,23 +110,54 @@ class PulseApiClient(
         client.close()
     }
 
-    private fun extractScheme(url: String): String? {
-        val trimmed = url.trim()
-        val idx = trimmed.indexOf("://")
-        return if (idx > 0) trimmed.substring(0, idx).lowercase() else null
-    }
+    private data class ParsedOrigin(
+        val scheme: String,
+        val host: String,
+        val port: Int,
+    )
 
-    private fun extractHost(url: String): String? {
+    private fun parseOrigin(url: String): ParsedOrigin? {
         val trimmed = url.trim()
-        val idx = trimmed.indexOf("://")
-        if (idx <= 0) return null
-        val authority = trimmed.substring(idx + 3).substringBefore('/').substringBefore('?').substringBefore('#')
-        val hostPart = authority.substringAfterLast('@')
-        return if (hostPart.startsWith("[")) {
-            hostPart.substringAfter('[').substringBefore(']').lowercase().takeIf { it.isNotBlank() }
-        } else {
-            hostPart.substringBefore(':').lowercase().takeIf { it.isNotBlank() }
+        if (trimmed.isBlank() || trimmed.any { it.isWhitespace() }) return null
+        val schemeIdx = trimmed.indexOf("://")
+        if (schemeIdx <= 0) return null
+        val scheme = trimmed.substring(0, schemeIdx).lowercase()
+        val defaultPort = when (scheme) {
+            "https" -> 443
+            "http" -> 80
+            else -> return null
         }
+        val authority = trimmed.substring(schemeIdx + 3)
+            .substringBefore('/')
+            .substringBefore('?')
+            .substringBefore('#')
+        if (authority.isBlank() || authority.contains('@')) return null
+
+        val host: String
+        val port: Int
+        if (authority.startsWith("[")) {
+            val close = authority.indexOf(']')
+            if (close <= 1) return null
+            host = authority.substring(1, close).lowercase()
+            val remainder = authority.substring(close + 1)
+            port = when {
+                remainder.isEmpty() -> defaultPort
+                remainder.startsWith(":") -> remainder.substring(1).toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
+                else -> return null
+            }
+        } else {
+            val colonCount = authority.count { it == ':' }
+            if (colonCount > 1) return null
+            if (colonCount == 1) {
+                host = authority.substringBefore(':').lowercase()
+                port = authority.substringAfter(':').toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
+            } else {
+                host = authority.lowercase()
+                port = defaultPort
+            }
+        }
+        if (host.isBlank()) return null
+        return ParsedOrigin(scheme = scheme, host = host, port = port)
     }
 
     private fun isLoopbackHost(host: String?): Boolean =
@@ -133,9 +165,8 @@ class PulseApiClient(
 
     private fun normalizeRequestBaseUrl(baseUrl: String): String {
         val trimmed = baseUrl.trim().removeSuffix("/")
-        val scheme = extractScheme(trimmed)
-        val host = extractHost(trimmed)
-        if (scheme == "http" && host != null && !isLoopbackHost(host)) {
+        val origin = parseOrigin(trimmed) ?: return trimmed
+        if (origin.scheme == "http" && !isLoopbackHost(origin.host)) {
             return "https://" + trimmed.substring(7)
         }
         return trimmed
@@ -147,8 +178,11 @@ class PulseApiClient(
         forceRefresh: Boolean = false,
     ): Result<Pair<HealthResponse, Long>> {
         val cleanUrl = normalizeRequestBaseUrl(baseUrl)
-        val scheme = extractScheme(cleanUrl)
-        if (scheme != "https" && !(scheme == "http" && isLoopbackHost(extractHost(cleanUrl)))) {
+        val origin = parseOrigin(cleanUrl)
+            ?: return Result.failure(
+                IllegalArgumentException("Invalid storefront URL. Use https://host[:port] without embedded credentials."),
+            )
+        if (origin.scheme != "https" && !(origin.scheme == "http" && isLoopbackHost(origin.host))) {
             return Result.failure(
                 IllegalArgumentException("Storefront URL must use HTTPS (http:// is allowed only for local loopback hosts)."),
             )
@@ -167,12 +201,11 @@ class PulseApiClient(
             }
             if (response.status.value in listOf(301, 302, 307, 308)) {
                 val loc = response.headers[HttpHeaders.Location]?.trim().orEmpty()
-                val reqHost = extractHost(cleanUrl)
-                val locHost = extractHost(loc)
-                if (loc.startsWith("https://", ignoreCase = true) &&
-                    reqHost != null &&
-                    locHost != null &&
-                    reqHost.equals(locHost, ignoreCase = true)
+                val locOrigin = parseOrigin(loc)
+                if (locOrigin != null &&
+                    locOrigin.scheme == "https" &&
+                    locOrigin.host == origin.host &&
+                    locOrigin.port == origin.port
                 ) {
                     val schemeEnd = loc.indexOf("://")
                     val pathPart = loc.substring(schemeEnd + 3).substringAfter('/', "")
@@ -189,7 +222,7 @@ class PulseApiClient(
                     }
                 } else {
                     return Result.failure(
-                        Exception("Blocked unsafe redirect (${response.status.value}) from storefront."),
+                        IllegalArgumentException("Blocked unsafe redirect (${response.status.value}) from storefront."),
                     )
                 }
             }
