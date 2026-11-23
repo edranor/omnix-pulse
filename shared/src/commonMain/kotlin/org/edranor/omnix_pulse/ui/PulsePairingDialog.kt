@@ -93,7 +93,7 @@ fun PulsePairingDialog(
 ) {
     var rawJsonInput by remember { mutableStateOf("") }
     var nameInput by remember(state.activeConfig) { mutableStateOf(state.activeConfig?.name ?: "Omnix Storefront") }
-    var urlInput by remember(state.activeConfig) { mutableStateOf(state.activeConfig?.url ?: "https://omnix.rwscott.co.uk") }
+    var urlInput by remember(state.activeConfig) { mutableStateOf(state.activeConfig?.url ?: "") }
     var tokenInput by remember(state.activeConfig) { mutableStateOf(state.activeConfig?.token ?: "") }
     var parseError by remember(state.pairingError) { mutableStateOf(state.pairingError) }
     var isQrScannerOpen by remember { mutableStateOf(false) }
@@ -283,7 +283,7 @@ fun PulsePairingDialog(
                     value = urlInput,
                     onValueChange = { urlInput = it },
                     label = { Text("Storefront Base URL (HTTPS)", fontSize = 12.sp) },
-                    placeholder = { Text("https://omnix.rwscott.co.uk", fontSize = 12.sp) },
+                    placeholder = { Text("https://shop.example.com", fontSize = 12.sp) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp),
