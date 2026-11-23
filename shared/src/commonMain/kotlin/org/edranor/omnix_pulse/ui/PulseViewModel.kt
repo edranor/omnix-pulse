@@ -131,17 +131,28 @@ class PulseViewModel(
 
     fun isInForeground(): Boolean = isAppInForeground
 
+    internal fun isPollingLoopActive(): Boolean = pollingJob?.isActive == true
+
     fun setAppForeground(inForeground: Boolean) {
         val wasBackground = !isAppInForeground
         isAppInForeground = inForeground
-        val state = _uiState.value
-        if (wasBackground && inForeground && state.isAutoPolling && state.activeConfig != null && !state.isPairingDialogOpen) {
-            refresh(forceRefresh = false, isBackground = true)
+        if (!inForeground) {
+            pollingJob?.cancel()
+            pollingJob = null
+            return
+        }
+        if (wasBackground) {
+            startPollingLoop()
+            val state = _uiState.value
+            if (state.isAutoPolling && state.activeConfig != null && !state.isPairingDialogOpen) {
+                refresh(forceRefresh = false, isBackground = true)
+            }
         }
     }
 
     private fun startPollingLoop() {
         pollingJob?.cancel()
+        if (!isAppInForeground) return
         pollingJob = scope.launch {
             while (isActive) {
                 delay(_uiState.value.pollingIntervalSeconds * 1000L)

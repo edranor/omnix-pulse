@@ -380,4 +380,35 @@ class PulseViewModelTest {
             testScope.cancel()
         }
     }
+
+    @Test
+    fun testBackgroundingCancelsPollingJobAndForegroundingRestartsIt() = runBlocking {
+        val client = ScriptedHealthClient { _, _, _, _ ->
+            Result.success(HealthResponse() to 10L)
+        }
+        val repo = PulseConfigRepository(InMemoryKeyValueStorage()).apply {
+            saveConfig(
+                StorefrontConnectionConfig(
+                    id = "store_a",
+                    name = "Store A",
+                    url = "https://store-a.example.com",
+                    token = "omnix_pk_a",
+                    isDefault = true,
+                ),
+            )
+        }
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val vm = PulseViewModel(repository = repo, apiClient = client, scopeOverride = testScope)
+            assertTrue(vm.isPollingLoopActive())
+
+            vm.setAppForeground(false)
+            assertFalse(vm.isPollingLoopActive(), "Polling loop should be cancelled while app is backgrounded")
+
+            vm.setAppForeground(true)
+            assertTrue(vm.isPollingLoopActive(), "Polling loop should restart when app returns to foreground")
+        } finally {
+            testScope.cancel()
+        }
+    }
 }
