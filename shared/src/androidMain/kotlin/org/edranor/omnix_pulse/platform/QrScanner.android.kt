@@ -71,6 +71,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,6 +93,8 @@ import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.ReaderException
 import com.google.zxing.common.HybridBinarizer
 import org.edranor.omnix_pulse.theme.PulseNavy
+import org.edranor.omnix_pulse.theme.pulseHeadingColor
+import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
@@ -109,6 +112,7 @@ actual fun PlatformQrScannerDialog(
         )
     }
     var cameraError by remember { mutableStateOf<String?>(null) }
+    val currentOnQrCodeScanned by rememberUpdatedState(onQrCodeScanned)
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -139,9 +143,9 @@ actual fun PlatformQrScannerDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.CameraAlt, contentDescription = null, tint = PulseNavy, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Outlined.CameraAlt, contentDescription = null, tint = pulseHeadingColor(), modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Scan BackOffice QR Code", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = PulseNavy)
+                        Text("Scan BackOffice QR Code", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = pulseHeadingColor())
                     }
                     IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
                         Icon(Icons.Outlined.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
@@ -215,7 +219,7 @@ actual fun PlatformQrScannerDialog(
                                                     surfaceTexture = surfaceTexture,
                                                     holder = holder,
                                                     mainHandler = mainHandler,
-                                                    onQrCodeScanned = onQrCodeScanned,
+                                                    onQrCodeScanned = { decoded -> currentOnQrCodeScanned(decoded) },
                                                     onError = { cameraError = it },
                                                 )
                                             }
@@ -375,6 +379,7 @@ private fun startCameraQrScanner(
             )
         }
         val hasDelivered = AtomicBoolean(false)
+        var reusableYBuffer: ByteArray? = null
 
         val imageReader = ImageReader.newInstance(
             analysisSize.width,
@@ -392,7 +397,8 @@ private fun startCameraQrScanner(
 
             try {
                 if (hasDelivered.get()) return@setOnImageAvailableListener
-                val decoded = decodeQrFromYuvImage(image, reader)
+                val (decoded, bufferUsed) = decodeQrFromYuvImage(image, reader, reusableYBuffer)
+                reusableYBuffer = bufferUsed
                 if (!decoded.isNullOrBlank() && hasDelivered.compareAndSet(false, true)) {
                     mainHandler.post { onQrCodeScanned(decoded) }
                 }
@@ -486,6 +492,7 @@ private fun startCameraQrScanner(
             backgroundHandler,
         )
     } catch (e: Exception) {
+        holder.stopSession()
         mainHandler.post { onError(e.message ?: "Unable to open camera.") }
     }
 }
@@ -497,23 +504,35 @@ private fun chooseTargetSize(candidates: Array<Size>?): Size {
     return pool.minByOrNull { abs(it.width - 1280) + abs(it.height - 720) } ?: Size(1280, 720)
 }
 
-private fun decodeQrFromYuvImage(image: Image, reader: MultiFormatReader): String? {
+private fun decodeQrFromYuvImage(
+    image: Image,
+    reader: MultiFormatReader,
+    reuseBuffer: ByteArray? = null,
+): Pair<String?, ByteArray?> {
     val width = image.width
     val height = image.height
-    if (width <= 0 || height <= 0 || image.planes.isEmpty()) return null
+    if (width <= 0 || height <= 0 || image.planes.isEmpty()) return null to reuseBuffer
 
-    val yData = extractYPlaneLuminance(image)
+    val yPlane = image.planes[0]
+    val yData = copyYPlaneLuminance(
+        buffer = yPlane.buffer,
+        width = width,
+        height = height,
+        rowStride = yPlane.rowStride,
+        pixelStride = yPlane.pixelStride,
+        reuseBuffer = reuseBuffer,
+    )
     val source = PlanarYUVLuminanceSource(yData, width, height, 0, 0, width, height, false)
 
     try {
         val result = reader.decodeWithState(BinaryBitmap(HybridBinarizer(source)))
-        if (!result.text.isNullOrBlank()) return result.text
+        if (!result.text.isNullOrBlank()) return result.text to yData
     } catch (_: ReaderException) {
     } finally {
         reader.reset()
     }
 
-    return try {
+    val inverted = try {
         val invertedResult = reader.decodeWithState(BinaryBitmap(HybridBinarizer(source.invert())))
         invertedResult.text?.takeIf { it.isNotBlank() }
     } catch (_: ReaderException) {
@@ -521,17 +540,20 @@ private fun decodeQrFromYuvImage(image: Image, reader: MultiFormatReader): Strin
     } finally {
         reader.reset()
     }
+    return inverted to yData
 }
 
-private fun extractYPlaneLuminance(image: Image): ByteArray {
-    val width = image.width
-    val height = image.height
-    val yPlane = image.planes[0]
-    val buffer = yPlane.buffer
+internal fun copyYPlaneLuminance(
+    buffer: ByteBuffer,
+    width: Int,
+    height: Int,
+    rowStride: Int,
+    pixelStride: Int,
+    reuseBuffer: ByteArray? = null,
+): ByteArray {
     buffer.rewind()
-    val rowStride = yPlane.rowStride
-    val pixelStride = yPlane.pixelStride
-    val data = ByteArray(width * height)
+    val requiredSize = width * height
+    val data = if (reuseBuffer != null && reuseBuffer.size == requiredSize) reuseBuffer else ByteArray(requiredSize)
 
     if (pixelStride == 1 && rowStride == width) {
         buffer.get(data, 0, minOf(data.size, buffer.remaining()))
