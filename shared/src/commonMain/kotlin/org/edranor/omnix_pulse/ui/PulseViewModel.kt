@@ -33,6 +33,7 @@ import kotlin.concurrent.Volatile
 import org.edranor.omnix_pulse.data.HealthResponse
 import org.edranor.omnix_pulse.data.PulseApiClient
 import org.edranor.omnix_pulse.data.PulseConfigRepository
+import org.edranor.omnix_pulse.data.PulseHealthClient
 import org.edranor.omnix_pulse.data.PulsePairingPayload
 import org.edranor.omnix_pulse.data.StorefrontConnectionConfig
 import org.edranor.omnix_pulse.domain.PulseAlert
@@ -61,7 +62,7 @@ data class PulseUiState(
 
 class PulseViewModel(
     private val repository: PulseConfigRepository = PulseConfigRepository(),
-    private val apiClient: PulseApiClient = PulseApiClient(),
+    private val apiClient: PulseHealthClient = PulseApiClient(),
     private val scopeOverride: CoroutineScope? = null,
 ) : ViewModel() {
 
@@ -73,6 +74,8 @@ class PulseViewModel(
 
     private var previousHealth: HealthResponse? = null
     private var pollingJob: Job? = null
+    private var refreshJob: Job? = null
+    private var refreshGeneration: Long = 0L
     private var consecutiveFailures = 0
     @Volatile
     private var isAppInForeground: Boolean = true
@@ -150,8 +153,15 @@ class PulseViewModel(
 
     fun refresh(forceRefresh: Boolean = false, isBackground: Boolean = false) {
         val config = _uiState.value.activeConfig ?: return
+        if (isBackground && refreshJob?.isActive == true) {
+            return
+        }
+        if (!isBackground) {
+            refreshJob?.cancel()
+        }
         val targetConfigId = config.id
-        scope.launch {
+        val generation = ++refreshGeneration
+        refreshJob = scope.launch {
             if (!isBackground) {
                 _uiState.update { it.copy(isRefreshing = true, errorMessage = null) }
             }
@@ -164,7 +174,7 @@ class PulseViewModel(
 
             result.fold(
                 onSuccess = { (response, latencyMs) ->
-                    if (_uiState.value.activeConfig?.id != targetConfigId) return@fold
+                    if (generation != refreshGeneration || _uiState.value.activeConfig?.id != targetConfigId) return@fold
                     consecutiveFailures = 0
                     val newAlerts = PulseDiffEngine.computeAlerts(previousHealth, response)
                     previousHealth = response
@@ -183,7 +193,7 @@ class PulseViewModel(
                     }
                 },
                 onFailure = { error ->
-                    if (_uiState.value.activeConfig?.id != targetConfigId) return@fold
+                    if (generation != refreshGeneration || _uiState.value.activeConfig?.id != targetConfigId) return@fold
                     consecutiveFailures++
                     val isAuthError = error.message?.contains("Unauthorized", ignoreCase = true) == true ||
                         error.message?.contains("Storefront API Key", ignoreCase = true) == true
@@ -395,6 +405,7 @@ class PulseViewModel(
 
     override fun onCleared() {
         pollingJob?.cancel()
+        refreshJob?.cancel()
         apiClient.close()
         super.onCleared()
     }

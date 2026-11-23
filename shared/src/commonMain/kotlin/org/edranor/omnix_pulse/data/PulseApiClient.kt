@@ -32,9 +32,19 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlin.time.TimeSource
 
+interface PulseHealthClient {
+    suspend fun checkHealth(
+        baseUrl: String,
+        token: String,
+        forceRefresh: Boolean = false,
+    ): Result<Pair<HealthResponse, Long>>
+
+    fun close()
+}
+
 class PulseApiClient(
     private val client: HttpClient = createDefaultHttpClient(),
-) {
+) : PulseHealthClient {
     companion object {
         fun isStorefrontAdminToken(token: String): Boolean =
             token.trim().startsWith("omnix_sk_", ignoreCase = true)
@@ -62,10 +72,10 @@ class PulseApiClient(
         isLenient = true
     }
 
-    suspend fun checkHealth(
+    override suspend fun checkHealth(
         baseUrl: String,
         token: String,
-        forceRefresh: Boolean = false,
+        forceRefresh: Boolean,
     ): Result<Pair<HealthResponse, Long>> {
         if (isStorefrontAdminToken(token)) {
             return Result.failure(
@@ -95,7 +105,7 @@ class PulseApiClient(
         return Result.failure(lastError ?: Exception("Connection failed"))
     }
 
-    fun close() {
+    override fun close() {
         client.close()
     }
 
