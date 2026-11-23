@@ -2,6 +2,7 @@ package org.edranor.omnix_pulse
 
 import platform.Foundation.NSDate
 import platform.Foundation.NSDateFormatter
+import platform.Foundation.NSLocale
 import platform.UIKit.UIDevice
 
 class IOSPlatform : Platform {
@@ -11,4 +12,7 @@ class IOSPlatform : Platform {
 actual fun getPlatform(): Platform = IOSPlatform()
 
 actual fun formatCurrentClockTime(): String =
-    NSDateFormatter().apply { dateFormat = "HH:mm:ss" }.stringFromDate(NSDate())
+    NSDateFormatter().apply {
+        locale = NSLocale("en_US_POSIX")
+        dateFormat = "HH:mm:ss"
+    }.stringFromDate(NSDate())
