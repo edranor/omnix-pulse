@@ -49,6 +49,8 @@ import platform.Foundation.NSUserDefaults
 import platform.Security.SecItemAdd
 import platform.Security.SecItemCopyMatching
 import platform.Security.SecItemDelete
+import platform.Security.SecItemUpdate
+import platform.Security.errSecItemNotFound
 import platform.Security.errSecSuccess
 import platform.Security.kSecAttrAccessible
 import platform.Security.kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
@@ -114,16 +116,15 @@ class IosKeyValueStorage : KeyValueStorage {
     }
 
     private fun writeKeychainString(key: String, value: String): Boolean = memScoped {
-        deleteKeychainItem(key)
         val toRelease = mutableListOf<CFTypeRef?>()
         try {
-            val dict: CFMutableDictionaryRef = CFDictionaryCreateMutable(
+            val queryDict: CFMutableDictionaryRef = CFDictionaryCreateMutable(
                 kCFAllocatorDefault,
                 5.convert(),
                 kCFTypeDictionaryKeyCallBacks.ptr,
                 kCFTypeDictionaryValueCallBacks.ptr,
             ) ?: return false
-            toRelease.add(dict)
+            toRelease.add(queryDict)
 
             val serviceStr = CFStringCreateWithCString(kCFAllocatorDefault, KEYCHAIN_SERVICE, kCFStringEncodingUTF8)
                 ?: return false
@@ -146,13 +147,31 @@ class IosKeyValueStorage : KeyValueStorage {
             } ?: return false
             toRelease.add(dataRef)
 
-            CFDictionarySetValue(dict, kSecClass, kSecClassGenericPassword)
-            CFDictionarySetValue(dict, kSecAttrService, serviceStr)
-            CFDictionarySetValue(dict, kSecAttrAccount, accountStr)
-            CFDictionarySetValue(dict, kSecAttrAccessible, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
-            CFDictionarySetValue(dict, kSecValueData, dataRef)
+            CFDictionarySetValue(queryDict, kSecClass, kSecClassGenericPassword)
+            CFDictionarySetValue(queryDict, kSecAttrService, serviceStr)
+            CFDictionarySetValue(queryDict, kSecAttrAccount, accountStr)
 
-            return SecItemAdd(dict, null) == errSecSuccess
+            val updateDict: CFMutableDictionaryRef = CFDictionaryCreateMutable(
+                kCFAllocatorDefault,
+                2.convert(),
+                kCFTypeDictionaryKeyCallBacks.ptr,
+                kCFTypeDictionaryValueCallBacks.ptr,
+            ) ?: return false
+            toRelease.add(updateDict)
+            CFDictionarySetValue(updateDict, kSecAttrAccessible, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
+            CFDictionarySetValue(updateDict, kSecValueData, dataRef)
+
+            val updateStatus = SecItemUpdate(queryDict, updateDict)
+            if (updateStatus == errSecSuccess) {
+                return true
+            }
+            if (updateStatus != errSecItemNotFound) {
+                return false
+            }
+
+            CFDictionarySetValue(queryDict, kSecAttrAccessible, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
+            CFDictionarySetValue(queryDict, kSecValueData, dataRef)
+            return SecItemAdd(queryDict, null) == errSecSuccess
         } finally {
             for (ref in toRelease.asReversed()) {
                 if (ref != null) CFRelease(ref)
@@ -201,11 +220,10 @@ class IosKeyValueStorage : KeyValueStorage {
     }
 
     override fun putString(key: String, value: String) {
-        if (writeKeychainString(key, value)) {
-            defaults.removeObjectForKey(key)
-        } else {
-            defaults.setObject(value, forKey = key)
+        if (!writeKeychainString(key, value)) {
+            throw IllegalStateException("Failed to store value securely in iOS Keychain.")
         }
+        defaults.removeObjectForKey(key)
     }
 
     override fun getInt(key: String, defaultValue: Int): Int =

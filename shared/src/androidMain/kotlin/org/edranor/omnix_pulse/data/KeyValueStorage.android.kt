@@ -29,49 +29,67 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 object AndroidStorageContext {
+    @Volatile
     private var prefs: SharedPreferences? = null
 
     fun init(context: Context) {
         if (prefs == null) {
-            prefs = context.applicationContext.getSharedPreferences("omnix_pulse_prefs", Context.MODE_PRIVATE)
+            synchronized(this) {
+                if (prefs == null) {
+                    prefs = context.applicationContext.getSharedPreferences("omnix_pulse_prefs", Context.MODE_PRIVATE)
+                }
+            }
         }
     }
 
     internal fun getPrefs(): SharedPreferences? = prefs
 }
 
-class AndroidKeyValueStorage(private val prefs: SharedPreferences?) : KeyValueStorage {
+internal interface AndroidStringCipher {
+    fun encrypt(plaintext: String): String?
+    fun decrypt(encoded: String): String?
+}
 
-    companion object {
-        private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
-        private const val KEY_ALIAS = "omnix_pulse_prefs_aes256_v1"
-        private const val CIPHER_TRANSFORM = "AES/GCM/NoPadding"
-        private const val ENC_PREFIX = "enc:ak1:"
-        private const val GCM_TAG_BITS = 128
-    }
+internal object AndroidKeyStoreCipher : AndroidStringCipher {
+    private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
+    private const val KEY_ALIAS = "omnix_pulse_prefs_aes256_v1"
+    private const val CIPHER_TRANSFORM = "AES/GCM/NoPadding"
+    internal const val ENC_PREFIX = "enc:ak1:"
+    private const val GCM_TAG_BITS = 128
+
+    private val keyLock = Any()
+    @Volatile
+    private var cachedKey: SecretKey? = null
 
     private fun getOrCreateSecretKey(): SecretKey? {
-        return try {
-            val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
-            val existing = (ks.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
-            if (existing != null) return existing
-            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
-            val spec = KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-            )
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build()
-            generator.init(spec)
-            generator.generateKey()
-        } catch (_: Throwable) {
-            null
+        cachedKey?.let { return it }
+        return synchronized(keyLock) {
+            cachedKey?.let { return it }
+            try {
+                val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+                val existing = (ks.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
+                val key = existing ?: run {
+                    val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
+                    val spec = KeyGenParameterSpec.Builder(
+                        KEY_ALIAS,
+                        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+                    )
+                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                        .setKeySize(256)
+                        .build()
+                    generator.init(spec)
+                    generator.generateKey()
+                }
+                cachedKey = key
+                key
+            } catch (_: Throwable) {
+                null
+            }
         }
     }
 
-    private fun encryptOrNull(plaintext: String): String? {
+    override fun encrypt(plaintext: String): String? {
         val key = getOrCreateSecretKey() ?: return null
         return try {
             val cipher = Cipher.getInstance(CIPHER_TRANSFORM)
@@ -85,17 +103,10 @@ class AndroidKeyValueStorage(private val prefs: SharedPreferences?) : KeyValueSt
         }
     }
 
-    override fun getString(key: String, defaultValue: String): String {
-        val raw = prefs?.getString(key, null) ?: return defaultValue
-        if (!raw.startsWith(ENC_PREFIX)) {
-            encryptOrNull(raw)?.let { encrypted ->
-                prefs.edit().putString(key, encrypted).apply()
-            }
-            return raw
-        }
-        val parts = raw.removePrefix(ENC_PREFIX).split(':')
-        if (parts.size != 2) return defaultValue
-        val secretKey = getOrCreateSecretKey() ?: return defaultValue
+    override fun decrypt(encoded: String): String? {
+        val parts = encoded.removePrefix(ENC_PREFIX).split(':')
+        if (parts.size != 2) return null
+        val secretKey = getOrCreateSecretKey() ?: return null
         return try {
             val iv = Base64.decode(parts[0], Base64.NO_WRAP)
             val ct = Base64.decode(parts[1], Base64.NO_WRAP)
@@ -103,13 +114,37 @@ class AndroidKeyValueStorage(private val prefs: SharedPreferences?) : KeyValueSt
             cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_BITS, iv))
             cipher.doFinal(ct).decodeToString()
         } catch (_: Throwable) {
-            defaultValue
+            null
         }
+    }
+}
+
+class AndroidKeyValueStorage internal constructor(
+    private val prefs: SharedPreferences?,
+    private val cipher: AndroidStringCipher,
+) : KeyValueStorage {
+
+    constructor(prefs: SharedPreferences?) : this(prefs, AndroidKeyStoreCipher)
+
+    companion object {
+        internal const val ENC_PREFIX = AndroidKeyStoreCipher.ENC_PREFIX
+    }
+
+    override fun getString(key: String, defaultValue: String): String {
+        val raw = prefs?.getString(key, null) ?: return defaultValue
+        if (!raw.startsWith(ENC_PREFIX)) {
+            cipher.encrypt(raw)?.let { encrypted ->
+                prefs.edit().putString(key, encrypted).apply()
+            }
+            return raw
+        }
+        return cipher.decrypt(raw) ?: defaultValue
     }
 
     override fun putString(key: String, value: String) {
-        val stored = encryptOrNull(value) ?: value
-        prefs?.edit()?.putString(key, stored)?.apply()
+        val encrypted = cipher.encrypt(value)
+            ?: throw IllegalStateException("Failed to encrypt value for secure storage.")
+        prefs?.edit()?.putString(key, encrypted)?.apply()
     }
 
     override fun getInt(key: String, defaultValue: Int): Int =
