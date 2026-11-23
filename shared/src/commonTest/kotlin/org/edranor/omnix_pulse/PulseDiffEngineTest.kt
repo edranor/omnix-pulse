@@ -185,4 +185,27 @@ class PulseDiffEngineTest {
         assertEquals("BackOffice Back Online", reconnectedAlerts[0].title)
         assertEquals(AlertPriority.LOW, reconnectedAlerts[0].priority)
     }
+
+    @Test
+    fun testInitialPollWithNullPreviousEmitsNoDiffAlerts() {
+        val current = HealthResponse(
+            healthStatus = "degraded",
+            metrics = StorefrontHealthMetricsDto(
+                actionQueue = ActionQueueMetricsDto(
+                    ordersReadyToDispatch = 3,
+                    unreadInquiries = 2,
+                    pendingInvoiceRequests = 1,
+                ),
+                shopFloor = ShopFloorMetricsDto(activeCheckoutLocks = 1),
+                integrity = SystemIntegrityMetricsDto(
+                    overallStatus = "degraded",
+                    email = EmailHealthDto(failedCount = 2),
+                ),
+                backofficeSync = BackofficeSyncMetricsDto(status = "offline"),
+            ),
+        )
+
+        val alerts = PulseDiffEngine.computeAlerts(null, current, now = 1L)
+        assertTrue(alerts.isEmpty(), "Initial snapshot with previous=null should not emit diff alerts")
+    }
 }

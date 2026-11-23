@@ -38,9 +38,10 @@ data class PulseAlert(
 object PulseDiffEngine {
 
     fun computeAlerts(previous: HealthResponse?, current: HealthResponse, now: Long = 0L): List<PulseAlert> {
+        if (previous == null) return emptyList()
         val alerts = mutableListOf<PulseAlert>()
         val currQueue = current.metrics?.actionQueue
-        val prevQueue = previous?.metrics?.actionQueue
+        val prevQueue = previous.metrics?.actionQueue
 
         // 1. Orders Ready To Dispatch (New Sale)
         if (currQueue != null) {
@@ -49,7 +50,7 @@ object PulseDiffEngine {
                 val diff = currQueue.ordersReadyToDispatch - prevDispatch
                 alerts.add(
                     PulseAlert(
-                        id = "dispatch_${currQueue.ordersReadyToDispatch}",
+                        id = "dispatch_${currQueue.ordersReadyToDispatch}_$now",
                         title = "New Sale Ready",
                         message = if (diff == 1) "1 order is now awaiting dispatch" else "$diff new orders are awaiting dispatch",
                         priority = AlertPriority.HIGH,
@@ -64,7 +65,7 @@ object PulseDiffEngine {
                 val diff = currQueue.unreadInquiries - prevInq
                 alerts.add(
                     PulseAlert(
-                        id = "inquiry_${currQueue.unreadInquiries}",
+                        id = "inquiry_${currQueue.unreadInquiries}_$now",
                         title = "New Buyer Enquiry",
                         message = if (diff == 1) "1 unread question on your storefront" else "$diff unread questions on your storefront",
                         priority = AlertPriority.MEDIUM,
@@ -78,7 +79,7 @@ object PulseDiffEngine {
             if (currQueue.pendingInvoiceRequests > prevInv) {
                 alerts.add(
                     PulseAlert(
-                        id = "invoice_${currQueue.pendingInvoiceRequests}",
+                        id = "invoice_${currQueue.pendingInvoiceRequests}_$now",
                         title = "Invoice Requested",
                         message = "A buyer is awaiting invoice total & shipping confirmation",
                         priority = AlertPriority.HIGH,
@@ -90,11 +91,11 @@ object PulseDiffEngine {
 
         // 4. Live Shopper in Checkout
         val currLocks = current.metrics?.shopFloor?.activeCheckoutLocks ?: 0
-        val prevLocks = previous?.metrics?.shopFloor?.activeCheckoutLocks ?: 0
+        val prevLocks = previous.metrics?.shopFloor?.activeCheckoutLocks ?: 0
         if (currLocks > 0 && prevLocks == 0) {
             alerts.add(
                 PulseAlert(
-                    id = "checkout_${currLocks}",
+                    id = "checkout_${currLocks}_$now",
                     title = "Buyer In Checkout",
                     message = "A collector has reserved an item in active checkout",
                     priority = AlertPriority.LOW,
@@ -105,11 +106,11 @@ object PulseDiffEngine {
 
         // 5. Failed Emails
         val currFailedEmails = current.metrics?.integrity?.email?.failedCount ?: 0
-        val prevFailedEmails = previous?.metrics?.integrity?.email?.failedCount ?: 0
+        val prevFailedEmails = previous.metrics?.integrity?.email?.failedCount ?: 0
         if (currFailedEmails > prevFailedEmails && currFailedEmails > 0) {
             alerts.add(
                 PulseAlert(
-                    id = "email_failed_${currFailedEmails}",
+                    id = "email_failed_${currFailedEmails}_$now",
                     title = "Email Delivery Failure",
                     message = "One or more transactional emails failed to deliver",
                     priority = AlertPriority.HIGH,
@@ -120,11 +121,11 @@ object PulseDiffEngine {
 
         // 6. Degraded Integrity
         val currOverall = current.metrics?.integrity?.overallStatus ?: current.healthStatus
-        val prevOverall = previous?.metrics?.integrity?.overallStatus ?: previous?.healthStatus
+        val prevOverall = previous.metrics?.integrity?.overallStatus ?: previous.healthStatus
         if (currOverall.equals("degraded", ignoreCase = true) && !prevOverall.equals("degraded", ignoreCase = true)) {
             alerts.add(
                 PulseAlert(
-                    id = "degraded_${currOverall}",
+                    id = "degraded_${currOverall}_$now",
                     title = "Storefront Health Degraded",
                     message = "Catalog cache or storage integrity requires dealer attention",
                     priority = AlertPriority.CRITICAL,
@@ -135,7 +136,7 @@ object PulseDiffEngine {
 
         // 7. BackOffice Sync State Transitions
         val currSync = current.metrics?.backofficeSync
-        val prevSync = previous?.metrics?.backofficeSync
+        val prevSync = previous.metrics?.backofficeSync
         if (currSync != null) {
             val currSyncStatus = currSync.status.lowercase()
             val prevSyncStatus = prevSync?.status?.lowercase()

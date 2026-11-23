@@ -76,6 +76,7 @@ class PulseViewModel(
     private var pollingJob: Job? = null
     private var refreshJob: Job? = null
     private var refreshGeneration: Long = 0L
+    private var alertEpoch: Long = 0L
     private var consecutiveFailures = 0
     @Volatile
     private var isAppInForeground: Boolean = true
@@ -176,7 +177,7 @@ class PulseViewModel(
                 onSuccess = { (response, latencyMs) ->
                     if (generation != refreshGeneration || _uiState.value.activeConfig?.id != targetConfigId) return@fold
                     consecutiveFailures = 0
-                    val newAlerts = PulseDiffEngine.computeAlerts(previousHealth, response)
+                    val newAlerts = PulseDiffEngine.computeAlerts(previousHealth, response, now = ++alertEpoch)
                     previousHealth = response
 
                     val timeStr = formatCurrentTime()
