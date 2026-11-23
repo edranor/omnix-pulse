@@ -1146,17 +1146,23 @@ private fun BackofficeSyncCard(
     }
 }
 
-private fun formatAmount(amount: Double, symbol: String): String {
-    val rounded = (amount * 100.0).toLong()
-    val whole = rounded / 100
-    val frac = kotlin.math.abs(rounded % 100)
-    val fracStr = if (frac < 10) "0$frac" else "$frac"
-    return "$symbol$whole.$fracStr"
+internal fun formatAmount(amount: Double, symbol: String): String {
+    if (!amount.isFinite()) return "${symbol}0.00"
+    val rounded = kotlin.math.round(amount * 100.0).toLong()
+    val sign = if (rounded < 0L) "-" else ""
+    val absVal = kotlin.math.abs(rounded)
+    val whole = absVal / 100L
+    val frac = absVal % 100L
+    val fracStr = if (frac < 10L) "0$frac" else "$frac"
+    return "$sign$symbol$whole.$fracStr"
 }
 
-private fun formatMb(mb: Double): String {
-    val rounded = (mb * 10.0).toLong()
-    val whole = rounded / 10
-    val frac = kotlin.math.abs(rounded % 10)
-    return "$whole.$frac"
+internal fun formatMb(mb: Double): String {
+    if (!mb.isFinite()) return "0.0"
+    val rounded = kotlin.math.round(mb * 10.0).toLong()
+    val sign = if (rounded < 0L) "-" else ""
+    val absVal = kotlin.math.abs(rounded)
+    val whole = absVal / 10L
+    val frac = absVal % 10L
+    return "$sign$whole.$frac"
 }

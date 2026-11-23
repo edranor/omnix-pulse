@@ -27,6 +27,8 @@ import org.edranor.omnix_pulse.data.InMemoryKeyValueStorage
 import org.edranor.omnix_pulse.data.PulseConfigRepository
 import org.edranor.omnix_pulse.data.formatRelativeAge
 import org.edranor.omnix_pulse.ui.PulseViewModel
+import org.edranor.omnix_pulse.ui.formatAmount
+import org.edranor.omnix_pulse.ui.formatMb
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -245,5 +247,18 @@ class PulseModelsTest {
         } finally {
             testScope.cancel()
         }
+    }
+
+    @Test
+    fun testFormatAmountAndFormatMbRoundProperlyAndPreserveNegativeSign() {
+        assertEquals("£19.99", formatAmount(19.99, "£"))
+        assertEquals("£20.00", formatAmount(19.995, "£"))
+        assertEquals("-£0.50", formatAmount(-0.50, "£"))
+        assertEquals("£0.00", formatAmount(0.0, "£"))
+        assertEquals("£0.00", formatAmount(Double.NaN, "£"))
+
+        assertEquals("1239.8", formatMb(1239.75))
+        assertEquals("-0.4", formatMb(-0.36))
+        assertEquals("0.0", formatMb(Double.POSITIVE_INFINITY))
     }
 }
