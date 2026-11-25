@@ -390,46 +390,54 @@ internal class CameraScannerHolder {
         return true
     }
 
-    fun stopSession() {
-        synchronized(lock) {
-            sessionGeneration++
-            try {
-                captureSession?.close()
-            } catch (_: Exception) {
-            }
-            captureSession = null
+    fun stopSession(): Int = synchronized(lock) {
+        stopSessionLocked()
+    }
 
-            try {
-                cameraDevice?.close()
-            } catch (_: Exception) {
-            }
-            cameraDevice = null
+    fun stopSessionIfActive(expectedGeneration: Int): Int? = synchronized(lock) {
+        if (isDisposed || sessionGeneration != expectedGeneration) return@synchronized null
+        stopSessionLocked()
+    }
 
-            try {
-                imageReader?.close()
-            } catch (_: Exception) {
-            }
-            imageReader = null
-
-            try {
-                previewSurface?.release()
-            } catch (_: Exception) {
-            }
-            previewSurface = null
-
-            try {
-                handlerThread?.quitSafely()
-            } catch (_: Exception) {
-            }
-            handlerThread = null
-            previewSize = null
+    private fun stopSessionLocked(): Int {
+        sessionGeneration++
+        try {
+            captureSession?.close()
+        } catch (_: Exception) {
         }
+        captureSession = null
+
+        try {
+            cameraDevice?.close()
+        } catch (_: Exception) {
+        }
+        cameraDevice = null
+
+        try {
+            imageReader?.close()
+        } catch (_: Exception) {
+        }
+        imageReader = null
+
+        try {
+            previewSurface?.release()
+        } catch (_: Exception) {
+        }
+        previewSurface = null
+
+        try {
+            handlerThread?.quitSafely()
+        } catch (_: Exception) {
+        }
+        handlerThread = null
+        previewSize = null
+        return sessionGeneration
     }
 
     fun dispose() {
         synchronized(lock) {
             isDisposed = true
-            stopSession()
+            stopSessionLocked()
         }
     }
 }
@@ -446,6 +454,10 @@ private fun startCameraQrScanner(
     onQrCodeScanned: (String) -> Unit,
     onError: (String) -> Unit,
 ) {
+    val sessionGen = synchronized(holder.lock) {
+        if (holder.isDisposed) return
+        holder.sessionGeneration
+    }
     try {
         val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
         val cameraId = manager.cameraIdList.firstOrNull { id ->
@@ -454,7 +466,11 @@ private fun startCameraQrScanner(
         } ?: manager.cameraIdList.firstOrNull()
 
         if (cameraId == null) {
-            mainHandler.post { onError("No camera available on this device.") }
+            mainHandler.post {
+                holder.dispatchIfSessionActive(sessionGen) {
+                    onError("No camera available on this device.")
+                }
+            }
             return
         }
 
@@ -493,11 +509,15 @@ private fun startCameraQrScanner(
             } ?: return@setOnImageAvailableListener
 
             try {
-                if (hasDelivered.get()) return@setOnImageAvailableListener
+                if (hasDelivered.get() || !holder.isSessionActive(sessionGen)) return@setOnImageAvailableListener
                 val (decoded, bufferUsed) = decodeQrFromYuvImage(image, reader, reusableYBuffer)
                 reusableYBuffer = bufferUsed
-                if (!decoded.isNullOrBlank() && hasDelivered.compareAndSet(false, true)) {
-                    mainHandler.post { onQrCodeScanned(decoded) }
+                if (!decoded.isNullOrBlank() && holder.isSessionActive(sessionGen) && hasDelivered.compareAndSet(false, true)) {
+                    mainHandler.post {
+                        holder.dispatchIfSessionActive(sessionGen) {
+                            onQrCodeScanned(decoded)
+                        }
+                    }
                 }
             } finally {
                 reader.reset()
@@ -508,8 +528,8 @@ private fun startCameraQrScanner(
         surfaceTexture.setDefaultBufferSize(previewSize.width, previewSize.height)
         val previewSurface = Surface(surfaceTexture)
 
-        val sessionGen = synchronized(holder.lock) {
-            if (holder.isDisposed) {
+        synchronized(holder.lock) {
+            if (holder.isDisposed || holder.sessionGeneration != sessionGen) {
                 imageReader.close()
                 previewSurface.release()
                 thread.quitSafely()
@@ -520,15 +540,14 @@ private fun startCameraQrScanner(
             holder.previewSurface = previewSurface
             holder.previewSize = previewSize
             holder.sensorOrientation = sensorOrientation
-            holder.sessionGeneration
         }
 
         mainHandler.post {
             holder.dispatchIfSessionActive(sessionGen) {
                 applyPreviewTransform(
                     textureView = textureView,
-                    viewWidth = viewWidth,
-                    viewHeight = viewHeight,
+                    viewWidth = textureView.width.takeIf { it > 0 } ?: viewWidth,
+                    viewHeight = textureView.height.takeIf { it > 0 } ?: viewHeight,
                     previewSize = previewSize,
                     sensorOrientation = sensorOrientation,
                 )
@@ -600,18 +619,15 @@ private fun startCameraQrScanner(
 
                 override fun onDisconnected(camera: CameraDevice) {
                     camera.close()
-                    if (holder.isSessionActive(sessionGen)) {
-                        holder.stopSession()
-                    }
+                    holder.stopSessionIfActive(sessionGen)
                 }
 
                 override fun onError(camera: CameraDevice, error: Int) {
                     camera.close()
-                    val wasActive = holder.isSessionActive(sessionGen)
-                    if (wasActive) {
-                        holder.stopSession()
+                    val stoppedGen = holder.stopSessionIfActive(sessionGen)
+                    if (stoppedGen != null) {
                         mainHandler.post {
-                            if (!synchronized(holder.lock) { holder.isDisposed }) {
+                            holder.dispatchIfSessionActive(stoppedGen) {
                                 onError("Camera error ($error).")
                             }
                         }
@@ -621,11 +637,10 @@ private fun startCameraQrScanner(
             backgroundHandler,
         )
     } catch (e: Exception) {
-        val wasDisposed = synchronized(holder.lock) { holder.isDisposed }
-        holder.stopSession()
-        if (!wasDisposed) {
+        val stoppedGen = holder.stopSessionIfActive(sessionGen)
+        if (stoppedGen != null) {
             mainHandler.post {
-                if (!synchronized(holder.lock) { holder.isDisposed }) {
+                holder.dispatchIfSessionActive(stoppedGen) {
                     onError(e.message ?: "Unable to open camera.")
                 }
             }

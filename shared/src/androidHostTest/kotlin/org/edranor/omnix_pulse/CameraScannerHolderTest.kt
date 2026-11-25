@@ -62,6 +62,31 @@ class CameraScannerHolderTest {
     }
 
     @Test
+    fun testStopSessionIfActivePreventsStaleCallbackFromStoppingNewerSessionOrClobberingError() {
+        val holder = CameraScannerHolder()
+        val gen1 = holder.sessionGeneration
+
+        // Session 1 encounters an error and atomically stops itself
+        val stoppedGen = holder.stopSessionIfActive(gen1)
+        assertEquals(gen1 + 1, stoppedGen)
+        assertEquals(null, holder.stopSessionIfActive(gen1), "Second stale stop for gen1 must be a no-op")
+
+        // Before the queued main-thread error runs, a fresh session starts
+        val gen2 = holder.stopSession()
+        assertEquals(stoppedGen!! + 1, gen2)
+
+        // Queued error callback from gen1 (keyed on stoppedGen) must not clobber gen2
+        var errorDelivered = false
+        assertFalse(holder.dispatchIfSessionActive(stoppedGen) { errorDelivered = true })
+        assertFalse(errorDelivered)
+        assertTrue(holder.isSessionActive(gen2), "Newer session gen2 must remain active")
+
+        // Dispose blocks stopSessionIfActive too
+        holder.dispose()
+        assertEquals(null, holder.stopSessionIfActive(gen2))
+    }
+
+    @Test
     fun testCameraPermissionPermanentlyDeniedDetection() {
         assertFalse(isCameraPermissionPermanentlyDenied(hasPermission = true, hasRequested = true, shouldShowRationale = false))
         assertFalse(isCameraPermissionPermanentlyDenied(hasPermission = false, hasRequested = false, shouldShowRationale = false))
