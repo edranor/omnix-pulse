@@ -238,4 +238,16 @@ class PulseConfigRepositoryTest {
         repository.setPollingIntervalSeconds(60)
         assertEquals(60, repository.getPollingIntervalSeconds())
     }
+
+    @Test
+    fun testIsValidStorefrontUrlRejectsQueryStringsAndFragments() {
+        assertTrue(PulseConfigRepository.isValidStorefrontUrl("https://shop.example.com"))
+        assertTrue(PulseConfigRepository.isValidStorefrontUrl("https://shop.example.com/subpath"))
+        assertFalse(PulseConfigRepository.isValidStorefrontUrl("https://shop.example.com?foo=bar"))
+        assertFalse(PulseConfigRepository.isValidStorefrontUrl("https://shop.example.com/sub?foo=bar"))
+        assertFalse(PulseConfigRepository.isValidStorefrontUrl("https://shop.example.com#section"))
+        assertFalse(PulseConfigRepository.isValidStorefrontUrl("https://shop.example.com/sub#section"))
+        assertFalse(PulseConfigRepository.isValidStorefrontUrl("http://127.0.0.1:3000?debug=1"))
+        assertFalse(PulseConfigRepository.isValidStorefrontUrl("http://127.0.0.1:3000#hash"))
+    }
 }

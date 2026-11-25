@@ -54,12 +54,14 @@ class PulseConfigRepository(
 
         fun isValidStorefrontUrl(url: String): Boolean {
             val trimmed = url.trim().removeSuffix("/")
-            if (trimmed.isBlank() || trimmed.any { it.isWhitespace() }) return false
+            if (trimmed.isBlank() || trimmed.any { it.isWhitespace() } || trimmed.contains('?') || trimmed.contains('#')) {
+                return false
+            }
             val schemeIdx = trimmed.indexOf("://")
             if (schemeIdx <= 0) return false
             val scheme = trimmed.substring(0, schemeIdx).lowercase()
             val afterScheme = trimmed.substring(schemeIdx + 3)
-            val authority = afterScheme.substringBefore('/').substringBefore('?').substringBefore('#')
+            val authority = afterScheme.substringBefore('/')
             if (authority.isBlank() || authority.contains('@')) return false
             val host = if (authority.startsWith("[")) {
                 val close = authority.indexOf(']')

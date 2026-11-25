@@ -217,4 +217,24 @@ class PulseApiClientTest {
             apiLoopback.close()
         }
     }
+
+    @Test
+    fun testRejectsQueryStringsAndFragmentsInBaseUrl() = runBlocking {
+        val (api, engine) = createClient {
+            ScriptedResponse(status = HttpStatusCode.OK, body = """{"status":"ok"}""")
+        }
+        try {
+            val queryResult = api.checkHealth("https://shop.example.com?foo=bar", "omnix_pk_secret")
+            assertTrue(queryResult.isFailure)
+            assertTrue(queryResult.exceptionOrNull() is IllegalArgumentException)
+
+            val fragmentResult = api.checkHealth("https://shop.example.com#frag", "omnix_pk_secret")
+            assertTrue(fragmentResult.isFailure)
+            assertTrue(fragmentResult.exceptionOrNull() is IllegalArgumentException)
+
+            assertEquals(0, engine.recordedRequests.size, "Malformed base URLs with ? or # must be rejected before sending")
+        } finally {
+            api.close()
+        }
+    }
 }

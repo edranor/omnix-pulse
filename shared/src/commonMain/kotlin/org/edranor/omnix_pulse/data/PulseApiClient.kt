@@ -116,9 +116,10 @@ class PulseApiClient(
         val port: Int,
     )
 
-    private fun parseOrigin(url: String): ParsedOrigin? {
+    private fun parseOrigin(url: String, allowQueryOrFragment: Boolean = false): ParsedOrigin? {
         val trimmed = url.trim()
         if (trimmed.isBlank() || trimmed.any { it.isWhitespace() }) return null
+        if (!allowQueryOrFragment && (trimmed.contains('?') || trimmed.contains('#'))) return null
         val schemeIdx = trimmed.indexOf("://")
         if (schemeIdx <= 0) return null
         val scheme = trimmed.substring(0, schemeIdx).lowercase()
@@ -169,9 +170,9 @@ class PulseApiClient(
         forceRefresh: Boolean = false,
     ): Result<Pair<HealthResponse, Long>> {
         val cleanUrl = baseUrl.trim().removeSuffix("/")
-        val origin = parseOrigin(cleanUrl)
+        val origin = parseOrigin(cleanUrl, allowQueryOrFragment = false)
             ?: return Result.failure(
-                IllegalArgumentException("Invalid storefront URL. Use https://host[:port] without embedded credentials."),
+                IllegalArgumentException("Invalid storefront URL. Use https://host[:port] without query strings, fragments, or embedded credentials."),
             )
         if (origin.scheme != "https" && !(origin.scheme == "http" && isLoopbackHost(origin.host))) {
             return Result.failure(
@@ -192,7 +193,7 @@ class PulseApiClient(
             }
             if (response.status.value in listOf(301, 302, 307, 308)) {
                 val loc = response.headers[HttpHeaders.Location]?.trim().orEmpty()
-                val locOrigin = parseOrigin(loc)
+                val locOrigin = parseOrigin(loc, allowQueryOrFragment = true)
                 if (locOrigin != null &&
                     locOrigin.scheme == "https" &&
                     locOrigin.host == origin.host &&
