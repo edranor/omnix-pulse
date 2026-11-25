@@ -35,8 +35,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import org.edranor.omnix_pulse.data.PulseApiClient
+import org.edranor.omnix_pulse.data.PulseHttpException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class PulseApiClientTest {
@@ -79,7 +82,7 @@ class PulseApiClientTest {
         val httpClient = HttpClient(engine) {
             followRedirects = false
         }
-        return PulseApiClient(httpClient) to engine
+        return PulseApiClient(httpClient, retryDelayMs = 0L) to engine
     }
 
     @Test
@@ -233,6 +236,57 @@ class PulseApiClientTest {
             assertTrue(fragmentResult.exceptionOrNull() is IllegalArgumentException)
 
             assertEquals(0, engine.recordedRequests.size, "Malformed base URLs with ? or # must be rejected before sending")
+        } finally {
+            api.close()
+        }
+    }
+
+    @Test
+    fun testDoesNotRetryClient4xxOr503Responses() = runBlocking {
+        val nonRetryableStatuses = listOf(
+            HttpStatusCode.BadRequest,
+            HttpStatusCode.Unauthorized,
+            HttpStatusCode.Forbidden,
+            HttpStatusCode.NotFound,
+            HttpStatusCode.TooManyRequests,
+            HttpStatusCode.ServiceUnavailable,
+        )
+        for (status in nonRetryableStatuses) {
+            val (api, engine) = createClient {
+                ScriptedResponse(status = status)
+            }
+            try {
+                val result = api.checkHealth("https://shop.example.com", "omnix_pk_secret")
+                assertTrue(result.isFailure, "Expected failure for HTTP ${status.value}")
+                val ex = assertIs<PulseHttpException>(result.exceptionOrNull())
+                assertEquals(status.value, ex.statusCode)
+                assertFalse(ex.retryable, "HTTP ${status.value} must not be marked retryable")
+                assertEquals(1, engine.recordedRequests.size, "HTTP ${status.value} must not be retried")
+            } finally {
+                api.close()
+            }
+        }
+    }
+
+    @Test
+    fun testRetriesTransient5xxOnceAndSucceeds() = runBlocking {
+        var calls = 0
+        val (api, engine) = createClient {
+            calls++
+            if (calls == 1) {
+                ScriptedResponse(status = HttpStatusCode.BadGateway)
+            } else {
+                ScriptedResponse(
+                    status = HttpStatusCode.OK,
+                    body = """{"status":"ok","healthStatus":"ok","listingCount":19}""",
+                )
+            }
+        }
+        try {
+            val result = api.checkHealth("https://shop.example.com", "omnix_pk_secret")
+            assertTrue(result.isSuccess)
+            assertEquals(19, result.getOrNull()?.first?.listingCount)
+            assertEquals(2, engine.recordedRequests.size, "Transient HTTP 502 should be retried once")
         } finally {
             api.close()
         }

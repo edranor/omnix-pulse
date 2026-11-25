@@ -42,8 +42,15 @@ interface PulseHealthClient {
     fun close()
 }
 
+class PulseHttpException(
+    val statusCode: Int,
+    message: String,
+    val retryable: Boolean = statusCode in 500..599 && statusCode != HttpStatusCode.ServiceUnavailable.value,
+) : Exception(message)
+
 class PulseApiClient(
     private val client: HttpClient = createDefaultHttpClient(),
+    private val retryDelayMs: Long = 1200L,
 ) : PulseHealthClient {
     companion object {
         fun isStorefrontAdminToken(token: String): Boolean =
@@ -89,18 +96,17 @@ class PulseApiClient(
             val result = executeCheckHealth(baseUrl, token, forceRefresh)
             if (result.isSuccess) return result
             val ex = result.exceptionOrNull() as? Exception ?: Exception("Unknown error")
-            val msg = ex.message.orEmpty()
-            if (ex is IllegalArgumentException ||
-                msg.contains("Unauthorized") ||
-                msg.contains("Storefront API Key") ||
-                msg.contains("HTTP 404") ||
-                msg.contains("HTTP 503")
-            ) {
+            val shouldRetry = when (ex) {
+                is IllegalArgumentException -> false
+                is PulseHttpException -> ex.retryable
+                else -> true
+            }
+            if (!shouldRetry) {
                 return result
             }
             lastError = ex
-            if (attempt == 0) {
-                delay(1200L)
+            if (attempt == 0 && retryDelayMs > 0L) {
+                delay(retryDelayMs)
             }
         }
         return Result.failure(lastError ?: Exception("Connection failed"))
@@ -228,15 +234,32 @@ class PulseApiClient(
                     Result.success(Pair(health, elapsedMs))
                 }
                 HttpStatusCode.Unauthorized -> Result.failure(
-                    Exception("Unauthorized (401): Invalid or rotated Omnix Pulse API Key. Tap Settings to re-pair with BackOffice."),
+                    PulseHttpException(
+                        statusCode = HttpStatusCode.Unauthorized.value,
+                        message = "Unauthorized (401): Invalid or rotated Omnix Pulse API Key. Tap Settings to re-pair with BackOffice.",
+                        retryable = false,
+                    ),
                 )
                 HttpStatusCode.NotFound -> Result.failure(
-                    Exception("HTTP 404: Pulse telemetry endpoint (/api/v1/pulse/health) not found — please update Omnix Storefront."),
+                    PulseHttpException(
+                        statusCode = HttpStatusCode.NotFound.value,
+                        message = "HTTP 404: Pulse telemetry endpoint (/api/v1/pulse/health) not found — please update Omnix Storefront.",
+                        retryable = false,
+                    ),
                 )
                 HttpStatusCode.ServiceUnavailable -> Result.failure(
-                    Exception("HTTP 503: Omnix Pulse API Key is not provisioned on Storefront yet. Open BackOffice Settings to generate one."),
+                    PulseHttpException(
+                        statusCode = HttpStatusCode.ServiceUnavailable.value,
+                        message = "HTTP 503: Omnix Pulse API Key is not provisioned on Storefront yet. Open BackOffice Settings to generate one.",
+                        retryable = false,
+                    ),
                 )
-                else -> Result.failure(Exception("HTTP ${response.status.value}: ${response.status.description}"))
+                else -> Result.failure(
+                    PulseHttpException(
+                        statusCode = response.status.value,
+                        message = "HTTP ${response.status.value}: ${response.status.description}",
+                    ),
+                )
             }
         } catch (e: CancellationException) {
             throw e
