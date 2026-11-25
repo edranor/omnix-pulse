@@ -219,7 +219,7 @@ class PulseModelsTest {
         assertEquals("2026-11-14T12:00:00Z", sync.lastOffPcBackupAt)
         assertEquals(84600L, sync.lastOffPcBackupAgeSeconds)
         assertEquals(true, sync.backupEncrypted)
-        assertEquals(4096L, response.metrics?.integrity?.storage?.vaultBytes)
+        assertEquals(4096L, response.metrics.integrity.storage.vaultBytes)
 
         assertEquals("Never", formatRelativeAge(null))
         assertEquals("Just now", formatRelativeAge(3L))
