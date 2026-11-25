@@ -22,6 +22,7 @@ import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.util.Log
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -46,11 +47,12 @@ object AndroidStorageContext {
 }
 
 internal interface AndroidStringCipher {
-    fun encrypt(plaintext: String): String?
-    fun decrypt(encoded: String): String?
+    fun encrypt(plaintext: String): Result<String>
+    fun decrypt(encoded: String): Result<String>
 }
 
 internal object AndroidKeyStoreCipher : AndroidStringCipher {
+    private const val TAG = "OmnixPulseKeyStore"
     private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
     private const val KEY_ALIAS = "omnix_pulse_prefs_aes256_v1"
     private const val CIPHER_TRANSFORM = "AES/GCM/NoPadding"
@@ -61,10 +63,18 @@ internal object AndroidKeyStoreCipher : AndroidStringCipher {
     @Volatile
     private var cachedKey: SecretKey? = null
 
-    private fun getOrCreateSecretKey(): SecretKey? {
-        cachedKey?.let { return it }
+    private fun logWarning(message: String, cause: Exception) {
+        try {
+            Log.w(TAG, message, cause)
+        } catch (_: RuntimeException) {
+            // android.util.Log is stubbed in JVM host unit tests
+        }
+    }
+
+    private fun getOrCreateSecretKey(): Result<SecretKey> {
+        cachedKey?.let { return Result.success(it) }
         return synchronized(keyLock) {
-            cachedKey?.let { return it }
+            cachedKey?.let { return@synchronized Result.success(it) }
             try {
                 val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
                 val existing = (ks.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
@@ -82,39 +92,44 @@ internal object AndroidKeyStoreCipher : AndroidStringCipher {
                     generator.generateKey()
                 }
                 cachedKey = key
-                key
-            } catch (_: Throwable) {
-                null
+                Result.success(key)
+            } catch (e: Exception) {
+                logWarning("Failed to load or create AndroidKeyStore secret key", e)
+                Result.failure(e)
             }
         }
     }
 
-    override fun encrypt(plaintext: String): String? {
-        val key = getOrCreateSecretKey() ?: return null
+    override fun encrypt(plaintext: String): Result<String> {
+        val key = getOrCreateSecretKey().getOrElse { return Result.failure(it) }
         return try {
             val cipher = Cipher.getInstance(CIPHER_TRANSFORM)
             cipher.init(Cipher.ENCRYPT_MODE, key)
             val ciphertext = cipher.doFinal(plaintext.encodeToByteArray())
             val ivB64 = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
             val ctB64 = Base64.encodeToString(ciphertext, Base64.NO_WRAP)
-            "$ENC_PREFIX$ivB64:$ctB64"
-        } catch (_: Throwable) {
-            null
+            Result.success("$ENC_PREFIX$ivB64:$ctB64")
+        } catch (e: Exception) {
+            logWarning("Failed to encrypt value with AndroidKeyStore", e)
+            Result.failure(e)
         }
     }
 
-    override fun decrypt(encoded: String): String? {
+    override fun decrypt(encoded: String): Result<String> {
         val parts = encoded.removePrefix(ENC_PREFIX).split(':')
-        if (parts.size != 2) return null
-        val secretKey = getOrCreateSecretKey() ?: return null
+        if (parts.size != 2) {
+            return Result.failure(IllegalArgumentException("Malformed encrypted payload"))
+        }
+        val secretKey = getOrCreateSecretKey().getOrElse { return Result.failure(it) }
         return try {
             val iv = Base64.decode(parts[0], Base64.NO_WRAP)
             val ct = Base64.decode(parts[1], Base64.NO_WRAP)
             val cipher = Cipher.getInstance(CIPHER_TRANSFORM)
             cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_BITS, iv))
-            cipher.doFinal(ct).decodeToString()
-        } catch (_: Throwable) {
-            null
+            Result.success(cipher.doFinal(ct).decodeToString())
+        } catch (e: Exception) {
+            logWarning("Failed to decrypt value with AndroidKeyStore", e)
+            Result.failure(e)
         }
     }
 }
@@ -133,17 +148,21 @@ class AndroidKeyValueStorage internal constructor(
     override fun getString(key: String, defaultValue: String): String {
         val raw = prefs?.getString(key, null) ?: return defaultValue
         if (!raw.startsWith(ENC_PREFIX)) {
-            cipher.encrypt(raw)?.let { encrypted ->
+            cipher.encrypt(raw).getOrNull()?.let { encrypted ->
                 prefs.edit().putString(key, encrypted).apply()
             }
             return raw
         }
-        return cipher.decrypt(raw) ?: defaultValue
+        return cipher.decrypt(raw).getOrElse { defaultValue }
     }
 
     override fun putString(key: String, value: String) {
-        val encrypted = cipher.encrypt(value)
-            ?: throw IllegalStateException("Failed to encrypt value for secure storage.")
+        val encrypted = cipher.encrypt(value).getOrElse { cause ->
+            throw IllegalStateException(
+                "Failed to encrypt value for secure storage: ${cause.message ?: cause::class.simpleName}",
+                cause,
+            )
+        }
         prefs?.edit()?.putString(key, encrypted)?.apply()
     }
 

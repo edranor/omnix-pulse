@@ -18,12 +18,16 @@
 package org.edranor.omnix_pulse
 
 import android.content.SharedPreferences
+import org.edranor.omnix_pulse.data.AndroidKeyStoreCipher
 import org.edranor.omnix_pulse.data.AndroidKeyValueStorage
 import org.edranor.omnix_pulse.data.AndroidStringCipher
+import java.security.GeneralSecurityException
+import java.security.KeyStoreException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class AndroidKeyValueStorageTest {
@@ -87,14 +91,18 @@ class AndroidKeyValueStorageTest {
     }
 
     private class ToggleableCipher(var shouldFailEncrypt: Boolean = false) : AndroidStringCipher {
-        override fun encrypt(plaintext: String): String? {
-            if (shouldFailEncrypt) return null
-            return "${AndroidKeyValueStorage.ENC_PREFIX}fakeiv:${plaintext.reversed()}"
+        override fun encrypt(plaintext: String): Result<String> {
+            if (shouldFailEncrypt) {
+                return Result.failure(GeneralSecurityException("Keystore key invalidated"))
+            }
+            return Result.success("${AndroidKeyValueStorage.ENC_PREFIX}fakeiv:${plaintext.reversed()}")
         }
 
-        override fun decrypt(encoded: String): String? {
-            if (!encoded.startsWith("${AndroidKeyValueStorage.ENC_PREFIX}fakeiv:")) return null
-            return encoded.removePrefix("${AndroidKeyValueStorage.ENC_PREFIX}fakeiv:").reversed()
+        override fun decrypt(encoded: String): Result<String> {
+            if (!encoded.startsWith("${AndroidKeyValueStorage.ENC_PREFIX}fakeiv:")) {
+                return Result.failure(IllegalArgumentException("Bad ciphertext"))
+            }
+            return Result.success(encoded.removePrefix("${AndroidKeyValueStorage.ENC_PREFIX}fakeiv:").reversed())
         }
     }
 
@@ -150,5 +158,28 @@ class AndroidKeyValueStorageTest {
         val storage = AndroidKeyValueStorage(prefs, ToggleableCipher(shouldFailEncrypt = false))
 
         assertEquals("fallback", storage.getString("pulse_storefront_configs", "fallback"))
+    }
+
+    @Test
+    fun testPutStringPreservesUnderlyingCipherFailureCause() {
+        val prefs = FakeSharedPreferences()
+        val storage = AndroidKeyValueStorage(prefs, ToggleableCipher(shouldFailEncrypt = true))
+
+        val ex = assertFailsWith<IllegalStateException> {
+            storage.putString("pulse_storefront_configs", "omnix_pk_secret")
+        }
+        assertIs<GeneralSecurityException>(ex.cause)
+        assertTrue(ex.message?.contains("Keystore key invalidated") == true)
+    }
+
+    @Test
+    fun testAndroidKeyStoreCipherPreservesExceptionCauseWhenProviderUnavailable() {
+        val encryptResult = AndroidKeyStoreCipher.encrypt("omnix_pk_secret")
+        assertTrue(encryptResult.isFailure)
+        assertIs<KeyStoreException>(encryptResult.exceptionOrNull())
+
+        val malformedDecrypt = AndroidKeyStoreCipher.decrypt("${AndroidKeyValueStorage.ENC_PREFIX}missing_colon")
+        assertTrue(malformedDecrypt.isFailure)
+        assertIs<IllegalArgumentException>(malformedDecrypt.exceptionOrNull())
     }
 }
