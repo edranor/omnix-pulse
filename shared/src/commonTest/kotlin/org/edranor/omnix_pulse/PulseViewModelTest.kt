@@ -411,4 +411,118 @@ class PulseViewModelTest {
             testScope.cancel()
         }
     }
+
+    @Test
+    fun testClosingPairingDialogPreventsStaleTestConnectionResult() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val client = ScriptedHealthClient { _, _, _, _ ->
+            started.complete(Unit)
+            try {
+                release.await()
+            } catch (_: Throwable) {
+                // Ignore cancellation to also exercise generation guard
+            }
+            Result.success(HealthResponse(healthStatus = "ok") to 15L)
+        }
+        val repo = PulseConfigRepository(InMemoryKeyValueStorage())
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val vm = PulseViewModel(repository = repo, apiClient = client, scopeOverride = testScope)
+            vm.openPairingDialog()
+            vm.testConnection("https://store.example.com", "omnix_pk_1")
+            started.await()
+            assertTrue(vm.uiState.value.isTestingConnection)
+
+            vm.closePairingDialog()
+            assertFalse(vm.uiState.value.isTestingConnection)
+            assertEquals(null, vm.uiState.value.testFeedback)
+
+            release.complete(Unit)
+            delay(50L)
+
+            assertFalse(vm.uiState.value.isTestingConnection)
+            assertEquals(null, vm.uiState.value.testFeedback)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun testSecondTestConnectionSupersedesFirstAndSelectStorefrontCancelsInFlightTest() = runBlocking {
+        val firstStarted = CompletableDeferred<Unit>()
+        val releaseFirst = CompletableDeferred<Unit>()
+        val thirdStarted = CompletableDeferred<Unit>()
+        val releaseThird = CompletableDeferred<Unit>()
+        val client = ScriptedHealthClient { _, baseUrl, _, _ ->
+            if (baseUrl.contains("test-1")) {
+                firstStarted.complete(Unit)
+                try {
+                    releaseFirst.await()
+                } catch (_: Throwable) {
+                }
+                Result.failure(RuntimeException("stale error"))
+            } else if (baseUrl.contains("test-2")) {
+                Result.success(HealthResponse(healthStatus = "ok") to 22L)
+            } else if (baseUrl.contains("test-3")) {
+                thirdStarted.complete(Unit)
+                try {
+                    releaseThird.await()
+                } catch (_: Throwable) {
+                }
+                Result.success(HealthResponse(healthStatus = "ok") to 99L)
+            } else {
+                Result.success(HealthResponse(healthStatus = "ok") to 10L)
+            }
+        }
+        val repo = PulseConfigRepository(InMemoryKeyValueStorage()).apply {
+            saveConfig(
+                StorefrontConnectionConfig(
+                    id = "store_a",
+                    name = "Store A",
+                    url = "https://store-a.example.com",
+                    token = "omnix_pk_a",
+                    isDefault = true,
+                ),
+            )
+            saveConfig(
+                StorefrontConnectionConfig(
+                    id = "store_b",
+                    name = "Store B",
+                    url = "https://store-b.example.com",
+                    token = "omnix_pk_b",
+                    isDefault = false,
+                ),
+            )
+        }
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val vm = PulseViewModel(repository = repo, apiClient = client, scopeOverride = testScope)
+            vm.openPairingDialog()
+
+            vm.testConnection("https://test-1.example.com", "omnix_pk_1")
+            firstStarted.await()
+            vm.testConnection("https://test-2.example.com", "omnix_pk_2")
+            awaitCondition { vm.uiState.value.testFeedback?.contains("22ms") == true }
+            assertTrue(vm.uiState.value.testIsSuccess)
+
+            releaseFirst.complete(Unit)
+            delay(50L)
+            assertTrue(vm.uiState.value.testIsSuccess)
+            assertTrue(vm.uiState.value.testFeedback?.contains("22ms") == true)
+
+            vm.testConnection("https://test-3.example.com", "omnix_pk_3")
+            thirdStarted.await()
+            vm.selectStorefront("store_b")
+            assertFalse(vm.uiState.value.isTestingConnection)
+            assertEquals(null, vm.uiState.value.testFeedback)
+
+            releaseThird.complete(Unit)
+            delay(50L)
+            assertFalse(vm.uiState.value.isTestingConnection)
+            assertEquals(null, vm.uiState.value.testFeedback)
+        } finally {
+            testScope.cancel()
+        }
+    }
 }

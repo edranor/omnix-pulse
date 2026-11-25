@@ -75,6 +75,8 @@ class PulseViewModel(
     private var pollingJob: Job? = null
     private var refreshJob: Job? = null
     private var refreshGeneration: Long = 0L
+    private var testConnectionJob: Job? = null
+    private var testConnectionGeneration: Long = 0L
     private var alertEpoch: Long = 0L
     private var consecutiveFailures = 0
     @Volatile
@@ -222,14 +224,37 @@ class PulseViewModel(
     }
 
     fun openPairingDialog() {
-        _uiState.update { it.copy(isPairingDialogOpen = true, pairingError = null, testFeedback = null) }
+        cancelTestConnection()
+        _uiState.update {
+            it.copy(
+                isPairingDialogOpen = true,
+                pairingError = null,
+                isTestingConnection = false,
+                testFeedback = null,
+            )
+        }
     }
 
     fun closePairingDialog() {
-        _uiState.update { it.copy(isPairingDialogOpen = false, pairingError = null, testFeedback = null) }
+        cancelTestConnection()
+        _uiState.update {
+            it.copy(
+                isPairingDialogOpen = false,
+                pairingError = null,
+                isTestingConnection = false,
+                testFeedback = null,
+            )
+        }
+    }
+
+    private fun cancelTestConnection() {
+        testConnectionJob?.cancel()
+        testConnectionJob = null
+        testConnectionGeneration++
     }
 
     private fun resetActiveSessionState() {
+        cancelTestConnection()
         refreshJob?.cancel()
         refreshGeneration++
         previousHealth = null
@@ -285,6 +310,7 @@ class PulseViewModel(
                 activeConfig = config,
                 isPairingDialogOpen = false,
                 pairingError = null,
+                isTestingConnection = false,
                 testFeedback = null,
                 isRefreshing = false,
                 health = null,
@@ -316,6 +342,7 @@ class PulseViewModel(
                 activeConfig = config,
                 isPairingDialogOpen = false,
                 pairingError = null,
+                isTestingConnection = false,
                 testFeedback = null,
                 isRefreshing = false,
                 health = null,
@@ -343,6 +370,9 @@ class PulseViewModel(
         _uiState.update { current ->
             current.copy(
                 activeConfig = active,
+                pairingError = null,
+                isTestingConnection = false,
+                testFeedback = null,
                 isRefreshing = false,
                 health = null,
                 lastPingMs = null,
@@ -377,6 +407,9 @@ class PulseViewModel(
                 current.copy(
                     configs = allConfigs,
                     activeConfig = active,
+                    pairingError = null,
+                    isTestingConnection = false,
+                    testFeedback = null,
                     isRefreshing = false,
                     health = null,
                     lastPingMs = null,
@@ -388,6 +421,7 @@ class PulseViewModel(
                 current.copy(
                     configs = allConfigs,
                     activeConfig = active,
+                    pairingError = null,
                 )
             }
         }
@@ -397,11 +431,15 @@ class PulseViewModel(
     }
 
     fun testConnection(url: String, token: String) {
-        scope.launch {
+        testConnectionJob?.cancel()
+        val generation = ++testConnectionGeneration
+        testConnectionJob = scope.launch {
             _uiState.update { it.copy(isTestingConnection = true, testFeedback = null) }
             val result = apiClient.checkHealth(baseUrl = url, token = token, forceRefresh = false)
+            if (generation != testConnectionGeneration) return@launch
             result.fold(
                 onSuccess = { (health, latency) ->
+                    if (generation != testConnectionGeneration) return@fold
                     _uiState.update {
                         it.copy(
                             isTestingConnection = false,
@@ -411,6 +449,7 @@ class PulseViewModel(
                     }
                 },
                 onFailure = { error ->
+                    if (generation != testConnectionGeneration) return@fold
                     _uiState.update {
                         it.copy(
                             isTestingConnection = false,
@@ -459,6 +498,7 @@ class PulseViewModel(
                 pendingDeepLinkPairing = null,
                 isPairingDialogOpen = false,
                 pairingError = null,
+                isTestingConnection = false,
                 testFeedback = null,
                 isRefreshing = false,
                 health = null,
