@@ -684,4 +684,28 @@ class PulseViewModelTest {
             testScope.cancel()
         }
     }
+
+    @Test
+    fun testSaveStorefrontRejectsBlankTokenAndExplainsInvalidQueryUrl() = runBlocking {
+        val client = ScriptedHealthClient { _, _, _, _ ->
+            Result.success(HealthResponse() to 10L)
+        }
+        val repo = PulseConfigRepository(InMemoryKeyValueStorage())
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val vm = PulseViewModel(repository = repo, apiClient = client, scopeOverride = testScope)
+
+            vm.saveStorefront("Shop", "https://shop.example.com", "   ")
+            assertFalse(vm.uiState.value.testIsSuccess)
+            assertTrue(vm.uiState.value.testFeedback?.contains("API Key is required") == true)
+            assertTrue(repo.getConfigs().isEmpty())
+
+            vm.saveStorefront("Shop", "https://shop.example.com?foo=bar", "omnix_pk_1")
+            assertFalse(vm.uiState.value.testIsSuccess)
+            assertTrue(vm.uiState.value.testFeedback?.contains("query strings") == true)
+            assertTrue(repo.getConfigs().isEmpty())
+        } finally {
+            testScope.cancel()
+        }
+    }
 }

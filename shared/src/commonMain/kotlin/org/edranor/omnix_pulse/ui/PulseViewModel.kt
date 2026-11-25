@@ -267,6 +267,16 @@ class PulseViewModel(
 
     fun saveStorefront(name: String, url: String, token: String) {
         cancelTestConnection()
+        if (token.isBlank()) {
+            _uiState.update {
+                it.copy(
+                    isTestingConnection = false,
+                    testIsSuccess = false,
+                    testFeedback = "Omnix Pulse API Key is required.",
+                )
+            }
+            return
+        }
         if (PulseApiClient.isStorefrontAdminToken(token)) {
             _uiState.update {
                 it.copy(
@@ -283,7 +293,7 @@ class PulseViewModel(
                 it.copy(
                     isTestingConnection = false,
                     testIsSuccess = false,
-                    testFeedback = "Storefront URL must use https:// (http:// is allowed only for local loopback hosts).",
+                    testFeedback = PulseConfigRepository.INVALID_STOREFRONT_URL_MESSAGE,
                 )
             }
             return

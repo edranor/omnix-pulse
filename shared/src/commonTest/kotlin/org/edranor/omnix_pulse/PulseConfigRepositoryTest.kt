@@ -249,5 +249,12 @@ class PulseConfigRepositoryTest {
         assertFalse(PulseConfigRepository.isValidStorefrontUrl("https://shop.example.com/sub#section"))
         assertFalse(PulseConfigRepository.isValidStorefrontUrl("http://127.0.0.1:3000?debug=1"))
         assertFalse(PulseConfigRepository.isValidStorefrontUrl("http://127.0.0.1:3000#hash"))
+
+        val queryPayload = """{"v":1,"name":"Shop","url":"https://shop.example.com?foo=bar","token":"omnix_pk_1"}"""
+        val rejected = repository.validatePairingPayload(queryPayload)
+        assertTrue(rejected.isFailure)
+        val message = rejected.exceptionOrNull()?.message.orEmpty()
+        assertTrue(message.contains("query strings", ignoreCase = true))
+        assertTrue(message.contains("fragments", ignoreCase = true))
     }
 }

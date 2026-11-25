@@ -37,6 +37,8 @@ class PulseConfigRepository(
         private const val DEFAULT_INTERVAL_SECONDS = 15
         const val MIN_POLLING_INTERVAL_SECONDS = 5
         const val MAX_POLLING_INTERVAL_SECONDS = 300
+        const val INVALID_STOREFRONT_URL_MESSAGE =
+            "Storefront URL must use https:// without query strings, fragments, or credentials (http:// is allowed only for local loopback hosts)."
         private val LOOPBACK_HOSTS = setOf("localhost", "127.0.0.1", "::1", "10.0.2.2")
 
         fun clampPollingIntervalSeconds(seconds: Int): Int =
@@ -226,9 +228,7 @@ class PulseConfigRepository(
         }
         if (!isValidStorefrontUrl(payload.url)) {
             return Result.failure(
-                IllegalArgumentException(
-                    "Storefront URL must use HTTPS (http:// is allowed only for local loopback hosts).",
-                ),
+                IllegalArgumentException(INVALID_STOREFRONT_URL_MESSAGE),
             )
         }
         return Result.success(payload)
