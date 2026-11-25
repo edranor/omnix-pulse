@@ -238,7 +238,7 @@ object PulseIcons {
     val Warning: ImageVector by lazy {
         outlined(
             "Warning",
-            "M1,21h22L12,2L1,21zM13,18h-2v-2h2V18zM13,14h-2v-4h2V14z",
+            "M12,5.99L19.53,19H4.47L12,5.99M12,2L1,21h22L12,2L12,2zM13,16h-2v2h2v-2zM13,10h-2v4h2v-4z",
         )
     }
 }
