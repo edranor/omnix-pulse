@@ -1,0 +1,62 @@
+/*
+ * Copyright (C) 2026 Robert Scott
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package org.edranor.omnix_pulse
+
+import org.edranor.omnix_pulse.platform.CameraScannerHolder
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class CameraScannerHolderTest {
+
+    @Test
+    fun testStopSessionInvalidatesPreviousGenerationCallbacks() {
+        val holder = CameraScannerHolder()
+        val gen1 = holder.sessionGeneration
+        assertTrue(holder.isSessionActive(gen1))
+
+        var dispatched = 0
+        assertTrue(holder.dispatchIfSessionActive(gen1) { dispatched++ })
+        assertEquals(1, dispatched)
+
+        holder.stopSession()
+        assertFalse(holder.isSessionActive(gen1), "Previous session generation must be inactive after stopSession()")
+        assertFalse(holder.dispatchIfSessionActive(gen1) { dispatched++ })
+        assertEquals(1, dispatched)
+
+        val gen2 = holder.sessionGeneration
+        assertTrue(holder.isSessionActive(gen2), "New session generation should be active after stopSession()")
+        assertTrue(holder.dispatchIfSessionActive(gen2) { dispatched++ })
+        assertEquals(2, dispatched)
+    }
+
+    @Test
+    fun testDisposeBlocksAllCallbacksEvenForCurrentGeneration() {
+        val holder = CameraScannerHolder()
+        val gen = holder.sessionGeneration
+        holder.dispose()
+
+        assertFalse(holder.isSessionActive(gen))
+        assertFalse(holder.isSessionActive(holder.sessionGeneration))
+
+        var invoked = false
+        assertFalse(holder.dispatchIfSessionActive(holder.sessionGeneration) { invoked = true })
+        assertFalse(invoked)
+    }
+}

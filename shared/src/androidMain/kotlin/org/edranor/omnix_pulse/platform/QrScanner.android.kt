@@ -306,7 +306,7 @@ actual fun PlatformQrScannerDialog(
     }
 }
 
-private class CameraScannerHolder {
+internal class CameraScannerHolder {
     val lock = Any()
     var captureSession: CameraCaptureSession? = null
     var cameraDevice: CameraDevice? = null
@@ -317,6 +317,19 @@ private class CameraScannerHolder {
     var sensorOrientation: Int = 90
     var isDisposed = false
     var sessionGeneration = 0
+
+    fun isSessionActive(expectedGeneration: Int): Boolean = synchronized(lock) {
+        !isDisposed && sessionGeneration == expectedGeneration
+    }
+
+    fun dispatchIfSessionActive(
+        expectedGeneration: Int,
+        action: () -> Unit,
+    ): Boolean {
+        if (!isSessionActive(expectedGeneration)) return false
+        action()
+        return true
+    }
 
     fun stopSession() {
         synchronized(lock) {
@@ -452,10 +465,7 @@ private fun startCameraQrScanner(
         }
 
         mainHandler.post {
-            val active = synchronized(holder.lock) {
-                !holder.isDisposed && holder.sessionGeneration == sessionGen
-            }
-            if (active) {
+            holder.dispatchIfSessionActive(sessionGen) {
                 applyPreviewTransform(
                     textureView = textureView,
                     viewWidth = viewWidth,
@@ -463,6 +473,15 @@ private fun startCameraQrScanner(
                     previewSize = previewSize,
                     sensorOrientation = sensorOrientation,
                 )
+            }
+        }
+
+        fun postErrorIfActive(message: String) {
+            if (!holder.isSessionActive(sessionGen)) return
+            mainHandler.post {
+                holder.dispatchIfSessionActive(sessionGen) {
+                    onError(message)
+                }
             }
         }
 
@@ -505,37 +524,53 @@ private fun startCameraQrScanner(
                                     try {
                                         session.setRepeatingRequest(requestBuilder.build(), null, backgroundHandler)
                                     } catch (e: Exception) {
-                                        mainHandler.post { onError(e.message ?: "Camera preview failed.") }
+                                        postErrorIfActive(e.message ?: "Camera preview failed.")
                                     }
                                 }
 
                                 override fun onConfigureFailed(session: CameraCaptureSession) {
-                                    mainHandler.post { onError("Unable to configure camera session.") }
+                                    postErrorIfActive("Unable to configure camera session.")
                                 }
                             },
                             backgroundHandler,
                         )
                     } catch (e: Exception) {
-                        mainHandler.post { onError(e.message ?: "Unable to start camera preview.") }
+                        postErrorIfActive(e.message ?: "Unable to start camera preview.")
                     }
                 }
 
                 override fun onDisconnected(camera: CameraDevice) {
                     camera.close()
-                    holder.stopSession()
+                    if (holder.isSessionActive(sessionGen)) {
+                        holder.stopSession()
+                    }
                 }
 
                 override fun onError(camera: CameraDevice, error: Int) {
                     camera.close()
-                    holder.stopSession()
-                    mainHandler.post { onError("Camera error ($error).") }
+                    val wasActive = holder.isSessionActive(sessionGen)
+                    if (wasActive) {
+                        holder.stopSession()
+                        mainHandler.post {
+                            if (!synchronized(holder.lock) { holder.isDisposed }) {
+                                onError("Camera error ($error).")
+                            }
+                        }
+                    }
                 }
             },
             backgroundHandler,
         )
     } catch (e: Exception) {
+        val wasDisposed = synchronized(holder.lock) { holder.isDisposed }
         holder.stopSession()
-        mainHandler.post { onError(e.message ?: "Unable to open camera.") }
+        if (!wasDisposed) {
+            mainHandler.post {
+                if (!synchronized(holder.lock) { holder.isDisposed }) {
+                    onError(e.message ?: "Unable to open camera.")
+                }
+            }
+        }
     }
 }
 
