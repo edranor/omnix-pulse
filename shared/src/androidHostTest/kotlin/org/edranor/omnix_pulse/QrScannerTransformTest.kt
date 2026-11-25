@@ -90,6 +90,19 @@ class QrScannerTransformTest {
         assertEquals(180f, rot180.rotationDegrees)
         assertClose(1f, rot180.scaleX)
         assertClose(1f, rot180.scaleY)
+
+        // Same view dimensions at ROTATION_0 vs ROTATION_180 must still differ by 180 degrees
+        val rot0SameSize = computePreviewTransform(
+            viewWidth = 720,
+            viewHeight = 1280,
+            bufferWidth = 1280,
+            bufferHeight = 720,
+            sensorOrientation = 90,
+            displayRotation = Surface.ROTATION_0,
+        )
+        assertEquals(0f, rot0SameSize.rotationDegrees)
+        assertClose(rot0SameSize.scaleX, rot180.scaleX)
+        assertClose(rot0SameSize.scaleY, rot180.scaleY)
     }
 
     @Test

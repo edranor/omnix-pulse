@@ -33,6 +33,7 @@ import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureRequest
+import android.hardware.display.DisplayManager
 import android.media.Image
 import android.media.ImageReader
 import android.net.Uri
@@ -103,6 +104,7 @@ import org.edranor.omnix_pulse.theme.pulseHeadingColor
 import org.edranor.omnix_pulse.ui.PulseIcons
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 
 actual val isInAppQrScannerSupported: Boolean = true
@@ -245,9 +247,35 @@ actual fun PlatformQrScannerDialog(
                 } else {
                     val holder = remember { CameraScannerHolder() }
                     val mainHandler = remember { Handler(Looper.getMainLooper()) }
+                    val activeTextureView = remember { AtomicReference<TextureView?>(null) }
 
-                    DisposableEffect(Unit) {
+                    DisposableEffect(context, holder, mainHandler) {
+                        val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+                        val displayListener = object : DisplayManager.DisplayListener {
+                            override fun onDisplayAdded(displayId: Int) = Unit
+                            override fun onDisplayRemoved(displayId: Int) = Unit
+                            override fun onDisplayChanged(displayId: Int) {
+                                val tv = activeTextureView.get() ?: return
+                                if (tv.display?.displayId != displayId) return
+                                val (previewSize, sensorOrientation) = synchronized(holder.lock) {
+                                    if (holder.isDisposed) return
+                                    holder.previewSize to holder.sensorOrientation
+                                }
+                                if (previewSize != null && tv.width > 0 && tv.height > 0) {
+                                    applyPreviewTransform(
+                                        textureView = tv,
+                                        viewWidth = tv.width,
+                                        viewHeight = tv.height,
+                                        previewSize = previewSize,
+                                        sensorOrientation = sensorOrientation,
+                                    )
+                                }
+                            }
+                        }
+                        displayManager?.registerDisplayListener(displayListener, mainHandler)
                         onDispose {
+                            displayManager?.unregisterDisplayListener(displayListener)
+                            activeTextureView.set(null)
                             holder.dispose()
                         }
                     }
@@ -265,6 +293,7 @@ actual fun PlatformQrScannerDialog(
                             factory = { viewContext ->
                                 TextureView(viewContext).apply {
                                     val textureView = this
+                                    activeTextureView.set(textureView)
                                     surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                                         override fun onSurfaceTextureAvailable(
                                             surfaceTexture: SurfaceTexture,
