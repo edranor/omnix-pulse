@@ -19,7 +19,10 @@ package org.edranor.omnix_pulse.platform
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.ImageFormat
 import android.graphics.Matrix
@@ -32,14 +35,19 @@ import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureRequest
 import android.media.Image
 import android.media.ImageReader
+import android.net.Uri
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.provider.Settings
 import android.util.Size
 import android.view.Surface
 import android.view.TextureView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -107,11 +115,14 @@ actual fun PlatformQrScannerDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var hasPermission by remember {
         mutableStateOf(
             context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
         )
     }
+    var hasRequestedPermission by remember { mutableStateOf(false) }
+    var isPermanentlyDenied by remember { mutableStateOf(false) }
     var cameraError by remember { mutableStateOf<String?>(null) }
     val currentOnQrCodeScanned by rememberUpdatedState(onQrCodeScanned)
 
@@ -119,6 +130,36 @@ actual fun PlatformQrScannerDialog(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         hasPermission = granted
+        hasRequestedPermission = true
+        val activity = context.findActivity()
+        isPermanentlyDenied = isCameraPermissionPermanentlyDenied(
+            hasPermission = granted,
+            hasRequested = true,
+            shouldShowRationale = activity?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) ?: true,
+        )
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val granted = context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                hasPermission = granted
+                if (granted) {
+                    isPermanentlyDenied = false
+                } else if (hasRequestedPermission) {
+                    val activity = context.findActivity()
+                    isPermanentlyDenied = isCameraPermissionPermanentlyDenied(
+                        hasPermission = false,
+                        hasRequested = true,
+                        shouldShowRationale = activity?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) ?: true,
+                    )
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -165,7 +206,11 @@ actual fun PlatformQrScannerDialog(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
-                            text = "Camera access is needed to scan the BackOffice pairing QR code.",
+                            text = if (isPermanentlyDenied) {
+                                "Camera access is disabled for Omnix Pulse. Enable Camera permission in App Settings to scan the BackOffice pairing QR code."
+                            } else {
+                                "Camera access is needed to scan the BackOffice pairing QR code."
+                            },
                             fontSize = 13.sp,
                             textAlign = TextAlign.Center,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -176,10 +221,26 @@ actual fun PlatformQrScannerDialog(
                                 Text("Cancel", fontSize = 12.sp)
                             }
                             Button(
-                                onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                                onClick = {
+                                    if (isPermanentlyDenied) {
+                                        val intent = Intent(
+                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            Uri.fromParts("package", context.packageName, null),
+                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        try {
+                                            context.startActivity(intent)
+                                        } catch (_: Exception) {
+                                        }
+                                    } else {
+                                        permissionLauncher.launch(Manifest.permission.CAMERA)
+                                    }
+                                },
                                 colors = ButtonDefaults.buttonColors(containerColor = PulseNavy),
                             ) {
-                                Text("Grant Camera Access", fontSize = 12.sp)
+                                Text(
+                                    if (isPermanentlyDenied) "Open App Settings" else "Grant Camera Access",
+                                    fontSize = 12.sp,
+                                )
                             }
                         }
                     }
@@ -572,6 +633,18 @@ private fun startCameraQrScanner(
             }
         }
     }
+}
+
+internal fun isCameraPermissionPermanentlyDenied(
+    hasPermission: Boolean,
+    hasRequested: Boolean,
+    shouldShowRationale: Boolean,
+): Boolean = !hasPermission && hasRequested && !shouldShowRationale
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 internal data class PreviewTransformSpec(

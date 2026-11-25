@@ -18,6 +18,7 @@
 package org.edranor.omnix_pulse
 
 import org.edranor.omnix_pulse.platform.CameraScannerHolder
+import org.edranor.omnix_pulse.platform.isCameraPermissionPermanentlyDenied
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -58,5 +59,13 @@ class CameraScannerHolderTest {
         var invoked = false
         assertFalse(holder.dispatchIfSessionActive(holder.sessionGeneration) { invoked = true })
         assertFalse(invoked)
+    }
+
+    @Test
+    fun testCameraPermissionPermanentlyDeniedDetection() {
+        assertFalse(isCameraPermissionPermanentlyDenied(hasPermission = true, hasRequested = true, shouldShowRationale = false))
+        assertFalse(isCameraPermissionPermanentlyDenied(hasPermission = false, hasRequested = false, shouldShowRationale = false))
+        assertFalse(isCameraPermissionPermanentlyDenied(hasPermission = false, hasRequested = true, shouldShowRationale = true))
+        assertTrue(isCameraPermissionPermanentlyDenied(hasPermission = false, hasRequested = true, shouldShowRationale = false))
     }
 }

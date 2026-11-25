@@ -61,19 +61,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.launch
 import org.edranor.omnix_pulse.platform.PlatformQrScannerDialog
 import org.edranor.omnix_pulse.platform.isInAppQrScannerSupported
+import org.edranor.omnix_pulse.platform.readPlainText
 import org.edranor.omnix_pulse.theme.PulseBlue
 import org.edranor.omnix_pulse.theme.PulseGreen
 import org.edranor.omnix_pulse.theme.PulseNavy
@@ -98,7 +102,8 @@ fun PulsePairingDialog(
     var parseError by remember(state.pairingError) { mutableStateOf(state.pairingError) }
     var isQrScannerOpen by remember { mutableStateOf(false) }
     var showPasteBox by remember { mutableStateOf(false) }
-    val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val coroutineScope = rememberCoroutineScope()
 
     val canDismiss = state.activeConfig != null
 
@@ -206,11 +211,13 @@ fun PulsePairingDialog(
                         ) {
                             OutlinedButton(
                                 onClick = {
-                                    val clipText = clipboardManager.getText()?.text?.trim().orEmpty()
-                                    if (clipText.isBlank()) {
-                                        parseError = "Clipboard is empty. Copy the pairing link or QR text first."
-                                    } else {
-                                        parseError = onImportPayload(clipText)
+                                    coroutineScope.launch {
+                                        val clipText = clipboard.readPlainText()?.trim().orEmpty()
+                                        if (clipText.isBlank()) {
+                                            parseError = "Clipboard is empty. Copy the pairing link or QR text first."
+                                        } else {
+                                            parseError = onImportPayload(clipText)
+                                        }
                                     }
                                 },
                                 shape = RoundedCornerShape(6.dp),
