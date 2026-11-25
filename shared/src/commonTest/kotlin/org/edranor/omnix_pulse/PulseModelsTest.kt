@@ -25,12 +25,15 @@ import kotlinx.serialization.json.Json
 import org.edranor.omnix_pulse.data.HealthResponse
 import org.edranor.omnix_pulse.data.InMemoryKeyValueStorage
 import org.edranor.omnix_pulse.data.PulseConfigRepository
+import org.edranor.omnix_pulse.data.StorefrontConnectionConfig
 import org.edranor.omnix_pulse.data.formatRelativeAge
 import org.edranor.omnix_pulse.ui.PulseViewModel
 import org.edranor.omnix_pulse.ui.checkoutLocksLabel
 import org.edranor.omnix_pulse.ui.currencySymbol
 import org.edranor.omnix_pulse.ui.formatAmount
 import org.edranor.omnix_pulse.ui.formatMb
+import org.edranor.omnix_pulse.ui.resolveEmailRelayDisplay
+import org.edranor.omnix_pulse.ui.resolveOverallStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -271,5 +274,29 @@ class PulseModelsTest {
         assertEquals("No Active Checkout Locks", checkoutLocksLabel(0))
         assertEquals("1 Buyer in Checkout", checkoutLocksLabel(1))
         assertEquals("3 Buyers in Checkout", checkoutLocksLabel(3))
+    }
+
+    @Test
+    fun testDashboardInitialStatusAndEmailRelayDisplay() {
+        val sampleConfig = StorefrontConnectionConfig(
+            id = "store_1",
+            name = "Shop",
+            url = "https://shop.example.com",
+            token = "omnix_pk_1",
+        )
+
+        assertEquals("UNPAIRED", resolveOverallStatus(activeConfig = null, errorMessage = null, health = null))
+        assertEquals("UNPAIRED", resolveOverallStatus(activeConfig = null, errorMessage = "err", health = null))
+        assertEquals("CONNECTING", resolveOverallStatus(activeConfig = sampleConfig, errorMessage = null, health = null))
+        assertEquals("OFFLINE", resolveOverallStatus(activeConfig = sampleConfig, errorMessage = "Timeout", health = HealthResponse()))
+        assertEquals("DEGRADED", resolveOverallStatus(activeConfig = sampleConfig, errorMessage = null, health = HealthResponse(healthStatus = "degraded")))
+        assertEquals("ONLINE", resolveOverallStatus(activeConfig = sampleConfig, errorMessage = null, health = HealthResponse(healthStatus = "ok")))
+
+        assertEquals("Pending" to false, resolveEmailRelayDisplay(null, 0))
+        assertEquals("Pending" to false, resolveEmailRelayDisplay("", 0))
+        assertEquals("Operational" to false, resolveEmailRelayDisplay("ok", 0))
+        assertEquals("Unconfigured" to false, resolveEmailRelayDisplay("unconfigured", 0))
+        assertEquals("Degraded (1 error)" to true, resolveEmailRelayDisplay("error", 1))
+        assertEquals("Degraded (3 errors)" to true, resolveEmailRelayDisplay("degraded", 3))
     }
 }

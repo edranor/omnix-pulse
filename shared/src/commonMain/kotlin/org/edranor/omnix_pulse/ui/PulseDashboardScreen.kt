@@ -85,6 +85,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.edranor.omnix_pulse.data.BackofficeSyncMetricsDto
+import org.edranor.omnix_pulse.data.HealthResponse
+import org.edranor.omnix_pulse.data.StorefrontConnectionConfig
 import org.edranor.omnix_pulse.data.formatRelativeAge
 import org.edranor.omnix_pulse.theme.PulseAmber
 import org.edranor.omnix_pulse.theme.PulseBlue
@@ -113,12 +115,11 @@ fun PulseDashboardScreen(
     val catalog = metrics?.catalog
     val integrity = metrics?.integrity
 
-    val overallStatus = when {
-        state.errorMessage != null -> "OFFLINE"
-        health?.healthStatus?.equals("degraded", ignoreCase = true) == true -> "DEGRADED"
-        health != null -> "ONLINE"
-        else -> "CONNECTING"
-    }
+    val overallStatus = resolveOverallStatus(
+        activeConfig = state.activeConfig,
+        errorMessage = state.errorMessage,
+        health = health,
+    )
 
     val statusColor = when (overallStatus) {
         "ONLINE" -> PulseGreen
@@ -736,17 +737,15 @@ fun PulseDashboardScreen(
                                 value = "${storage?.imageCount ?: 0} images (${formatMb(storage?.totalStorageMb ?: 0.0)} MB)",
                                 icon = Icons.Outlined.Storage,
                             )
-                            val emailStatus = integrity?.email?.status
-                            val emailText = when (emailStatus) {
-                                "ok" -> "Operational"
-                                "unconfigured" -> "Unconfigured"
-                                else -> "Degraded (${integrity?.email?.failedCount ?: 0} errors)"
-                            }
+                            val (emailText, emailIsWarning) = resolveEmailRelayDisplay(
+                                emailStatus = integrity?.email?.status,
+                                failedCount = integrity?.email?.failedCount ?: 0,
+                            )
                             IntegrityRow(
                                 label = "Email Relay",
                                 value = emailText,
                                 icon = Icons.Outlined.Email,
-                                isWarning = emailStatus == "error",
+                                isWarning = emailIsWarning,
                             )
                             IntegrityRow(
                                 label = "Payment Gateways",
@@ -1143,6 +1142,31 @@ private fun BackofficeSyncCard(
                 }
             }
         }
+    }
+}
+
+internal fun resolveOverallStatus(
+    activeConfig: StorefrontConnectionConfig?,
+    errorMessage: String?,
+    health: HealthResponse?,
+): String = when {
+    activeConfig == null -> "UNPAIRED"
+    errorMessage != null -> "OFFLINE"
+    health?.healthStatus?.equals("degraded", ignoreCase = true) == true -> "DEGRADED"
+    health != null -> "ONLINE"
+    else -> "CONNECTING"
+}
+
+internal fun resolveEmailRelayDisplay(
+    emailStatus: String?,
+    failedCount: Int,
+): Pair<String, Boolean> = when (emailStatus?.lowercase()) {
+    null, "" -> "Pending" to false
+    "ok" -> "Operational" to false
+    "unconfigured" -> "Unconfigured" to false
+    else -> {
+        val errorWord = if (failedCount == 1) "error" else "errors"
+        "Degraded ($failedCount $errorWord)" to true
     }
 }
 
