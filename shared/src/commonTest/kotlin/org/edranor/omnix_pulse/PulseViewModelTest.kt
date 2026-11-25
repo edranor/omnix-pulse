@@ -554,4 +554,59 @@ class PulseViewModelTest {
             testScope.cancel()
         }
     }
+
+    @Test
+    fun testSelectAndDeleteStorefrontErrorsReportToStorefrontActionError() = runBlocking {
+        val backing = InMemoryKeyValueStorage()
+        var failWrites = false
+        val flakeyStorage = object : KeyValueStorage by backing {
+            override fun putString(key: String, value: String) {
+                if (failWrites) throw IllegalStateException("Disk full")
+                backing.putString(key, value)
+            }
+        }
+        val repo = PulseConfigRepository(flakeyStorage).apply {
+            saveConfig(
+                StorefrontConnectionConfig(
+                    id = "store_a",
+                    name = "Store A",
+                    url = "https://store-a.example.com",
+                    token = "omnix_pk_a",
+                    isDefault = true,
+                ),
+            )
+            saveConfig(
+                StorefrontConnectionConfig(
+                    id = "store_b",
+                    name = "Store B",
+                    url = "https://store-b.example.com",
+                    token = "omnix_pk_b",
+                    isDefault = false,
+                ),
+            )
+        }
+        val client = ScriptedHealthClient { _, _, _, _ ->
+            Result.success(HealthResponse() to 10L)
+        }
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val vm = PulseViewModel(repository = repo, apiClient = client, scopeOverride = testScope)
+            failWrites = true
+
+            vm.selectStorefront("store_b")
+            assertEquals(null, vm.uiState.value.pairingError)
+            assertTrue(vm.uiState.value.storefrontActionError?.contains("Disk full") == true)
+
+            vm.deleteStorefront("store_b")
+            assertEquals(null, vm.uiState.value.pairingError)
+            assertTrue(vm.uiState.value.storefrontActionError?.contains("Unable to delete storefront") == true)
+
+            failWrites = false
+            vm.selectStorefront("store_b")
+            assertEquals(null, vm.uiState.value.storefrontActionError)
+            assertEquals("store_b", vm.uiState.value.activeConfig?.id)
+        } finally {
+            testScope.cancel()
+        }
+    }
 }

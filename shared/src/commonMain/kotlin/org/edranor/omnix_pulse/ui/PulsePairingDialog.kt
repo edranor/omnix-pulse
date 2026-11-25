@@ -100,9 +100,15 @@ fun PulsePairingDialog(
     var showPasteBox by remember { mutableStateOf(false) }
     val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
 
+    val canDismiss = state.activeConfig != null
+
     Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissRequest = { if (canDismiss) onDismiss() },
+        properties = DialogProperties(
+            dismissOnBackPress = canDismiss,
+            dismissOnClickOutside = canDismiss,
+            usePlatformDefaultWidth = false,
+        ),
     ) {
         Card(
             modifier = Modifier
@@ -371,6 +377,14 @@ fun PulsePairingDialog(
                     HorizontalDivider()
                     Spacer(modifier = Modifier.height(12.dp))
                     Text("Configured Storefronts (${state.configs.size})", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = pulseHeadingColor())
+                    if (state.storefrontActionError != null) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = state.storefrontActionError,
+                            color = PulseRed,
+                            fontSize = 11.sp,
+                        )
+                    }
                     Spacer(modifier = Modifier.height(6.dp))
 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

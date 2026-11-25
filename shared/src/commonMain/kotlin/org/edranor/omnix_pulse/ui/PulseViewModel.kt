@@ -45,6 +45,7 @@ data class PulseUiState(
     val configs: List<StorefrontConnectionConfig> = emptyList(),
     val isPairingDialogOpen: Boolean = false,
     val pairingError: String? = null,
+    val storefrontActionError: String? = null,
     val isRefreshing: Boolean = false,
     val health: HealthResponse? = null,
     val lastPingMs: Long? = null,
@@ -229,6 +230,7 @@ class PulseViewModel(
             it.copy(
                 isPairingDialogOpen = true,
                 pairingError = null,
+                storefrontActionError = null,
                 isTestingConnection = false,
                 testFeedback = null,
             )
@@ -241,6 +243,7 @@ class PulseViewModel(
             it.copy(
                 isPairingDialogOpen = false,
                 pairingError = null,
+                storefrontActionError = null,
                 isTestingConnection = false,
                 testFeedback = null,
             )
@@ -310,6 +313,7 @@ class PulseViewModel(
                 activeConfig = config,
                 isPairingDialogOpen = false,
                 pairingError = null,
+                storefrontActionError = null,
                 isTestingConnection = false,
                 testFeedback = null,
                 isRefreshing = false,
@@ -342,6 +346,7 @@ class PulseViewModel(
                 activeConfig = config,
                 isPairingDialogOpen = false,
                 pairingError = null,
+                storefrontActionError = null,
                 isTestingConnection = false,
                 testFeedback = null,
                 isRefreshing = false,
@@ -361,7 +366,7 @@ class PulseViewModel(
             repository.setActiveConfigId(id)
         }.onFailure { err ->
             _uiState.update {
-                it.copy(pairingError = "Unable to update active storefront: ${err.message ?: "storage error"}")
+                it.copy(storefrontActionError = "Unable to update active storefront: ${err.message ?: "storage error"}")
             }
             return
         }
@@ -370,7 +375,7 @@ class PulseViewModel(
         _uiState.update { current ->
             current.copy(
                 activeConfig = active,
-                pairingError = null,
+                storefrontActionError = null,
                 isTestingConnection = false,
                 testFeedback = null,
                 isRefreshing = false,
@@ -390,7 +395,7 @@ class PulseViewModel(
             repository.removeConfig(id)
         }.onFailure { err ->
             _uiState.update {
-                it.copy(pairingError = "Unable to delete storefront: ${err.message ?: "storage error"}")
+                it.copy(storefrontActionError = "Unable to delete storefront: ${err.message ?: "storage error"}")
             }
             return
         }
@@ -407,7 +412,7 @@ class PulseViewModel(
                 current.copy(
                     configs = allConfigs,
                     activeConfig = active,
-                    pairingError = null,
+                    storefrontActionError = null,
                     isTestingConnection = false,
                     testFeedback = null,
                     isRefreshing = false,
@@ -421,7 +426,7 @@ class PulseViewModel(
                 current.copy(
                     configs = allConfigs,
                     activeConfig = active,
-                    pairingError = null,
+                    storefrontActionError = null,
                 )
             }
         }
@@ -499,6 +504,7 @@ class PulseViewModel(
                 pendingDeepLinkPairing = null,
                 isPairingDialogOpen = false,
                 pairingError = null,
+                storefrontActionError = null,
                 isTestingConnection = false,
                 testFeedback = null,
                 isRefreshing = false,
