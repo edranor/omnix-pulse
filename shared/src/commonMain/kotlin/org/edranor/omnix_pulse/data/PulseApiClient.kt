@@ -19,14 +19,12 @@ package org.edranor.omnix_pulse.data
 
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
-import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
@@ -58,13 +56,6 @@ class PulseApiClient(
 
         fun createDefaultHttpClient(): HttpClient = HttpClient {
             followRedirects = false
-            install(ContentNegotiation) {
-                json(Json {
-                    ignoreUnknownKeys = true
-                    coerceInputValues = true
-                    isLenient = true
-                })
-            }
             install(HttpTimeout) {
                 requestTimeoutMillis = 10_000L
                 connectTimeoutMillis = 8_000L
