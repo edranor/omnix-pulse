@@ -32,7 +32,6 @@ object DeepLinkBridge {
         }
     }
 
-    fun consume() {
-        _pendingPayload.value = null
-    }
+    fun consume(expectedPayload: String): Boolean =
+        _pendingPayload.compareAndSet(expectedPayload, null)
 }

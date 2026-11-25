@@ -87,8 +87,7 @@ class PulseViewModel(
         loadData()
         scope.launch {
             DeepLinkBridge.pendingPayload.collect { payload ->
-                if (!payload.isNullOrBlank()) {
-                    DeepLinkBridge.consume()
+                if (!payload.isNullOrBlank() && DeepLinkBridge.consume(payload)) {
                     val validation = repository.validatePairingPayload(payload)
                     validation.fold(
                         onSuccess = { parsed ->
