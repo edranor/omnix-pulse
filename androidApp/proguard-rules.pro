@@ -34,8 +34,13 @@
     *** Companion;
 }
 
-# Ktor / Coroutines / ZXing
--keep class io.ktor.** { *; }
+# Ktor ServiceLoader engine discovery (OkHttp) / Coroutines / ZXing
+-keep class * implements io.ktor.client.HttpClientEngineContainer {
+    <init>();
+}
+-keep class io.ktor.client.engine.okhttp.OkHttpEngineContainer {
+    <init>();
+}
 -dontwarn io.ktor.**
 -dontwarn kotlinx.coroutines.**
 -dontwarn com.google.zxing.**

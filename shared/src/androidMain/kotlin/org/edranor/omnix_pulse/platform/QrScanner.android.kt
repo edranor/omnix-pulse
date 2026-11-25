@@ -62,9 +62,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -103,6 +100,7 @@ import com.google.zxing.ReaderException
 import com.google.zxing.common.HybridBinarizer
 import org.edranor.omnix_pulse.theme.PulseNavy
 import org.edranor.omnix_pulse.theme.pulseHeadingColor
+import org.edranor.omnix_pulse.ui.PulseIcons
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
@@ -185,12 +183,12 @@ actual fun PlatformQrScannerDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.CameraAlt, contentDescription = null, tint = pulseHeadingColor(), modifier = Modifier.size(20.dp))
+                        Icon(PulseIcons.CameraAlt, contentDescription = null, tint = pulseHeadingColor(), modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Scan BackOffice QR Code", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = pulseHeadingColor())
                     }
                     IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
+                        Icon(PulseIcons.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
                     }
                 }
 

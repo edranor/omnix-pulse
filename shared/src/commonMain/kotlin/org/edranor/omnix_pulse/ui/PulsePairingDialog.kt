@@ -35,16 +35,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.CloudDone
-import androidx.compose.material.icons.outlined.CloudSync
-import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.QrCodeScanner
-import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -142,7 +132,7 @@ fun PulsePairingDialog(
                                 .background(PulseNavy),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(Icons.Outlined.Sensors, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                            Icon(PulseIcons.Sensors, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                         }
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
@@ -153,7 +143,7 @@ fun PulsePairingDialog(
 
                     if (state.activeConfig != null) {
                         IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Outlined.Close, contentDescription = "Close", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(PulseIcons.Close, contentDescription = "Close", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -171,7 +161,7 @@ fun PulsePairingDialog(
                 ) {
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, tint = pulseHeadingColor(), modifier = Modifier.size(16.dp))
+                            Icon(PulseIcons.QrCodeScanner, contentDescription = null, tint = pulseHeadingColor(), modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Quick Pair with BackOffice", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = pulseHeadingColor())
                         }
@@ -197,7 +187,7 @@ fun PulsePairingDialog(
                                 colors = ButtonDefaults.buttonColors(containerColor = PulseNavy),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(PulseIcons.QrCodeScanner, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Scan QR Code", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             }
@@ -224,7 +214,7 @@ fun PulsePairingDialog(
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 modifier = Modifier.weight(1f),
                             ) {
-                                Icon(Icons.Outlined.ContentPaste, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Icon(PulseIcons.ContentPaste, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text("Paste from Clipboard", fontSize = 11.sp)
                             }
@@ -326,7 +316,7 @@ fun PulsePairingDialog(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                if (state.testIsSuccess) Icons.Outlined.CheckCircle else Icons.Outlined.ErrorOutline,
+                                if (state.testIsSuccess) PulseIcons.CheckCircle else PulseIcons.ErrorOutline,
                                 contentDescription = null,
                                 tint = if (state.testIsSuccess) PulseGreen else PulseRed,
                                 modifier = Modifier.size(16.dp),
@@ -360,7 +350,7 @@ fun PulsePairingDialog(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Testing...", fontSize = 12.sp)
                         } else {
-                            Icon(Icons.Outlined.CloudSync, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Icon(PulseIcons.CloudSync, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Test Ping", fontSize = 12.sp)
                         }
@@ -372,7 +362,7 @@ fun PulsePairingDialog(
                         colors = ButtonDefaults.buttonColors(containerColor = PulseNavy),
                         shape = RoundedCornerShape(6.dp),
                     ) {
-                        Icon(Icons.Outlined.CloudDone, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Icon(PulseIcons.CloudDone, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Save & Connect", fontSize = 12.sp)
                     }
@@ -429,7 +419,7 @@ fun PulsePairingDialog(
                                     onClick = { onDeleteStorefront(config.id) },
                                     modifier = Modifier.size(24.dp),
                                 ) {
-                                    Icon(Icons.Outlined.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(16.dp))
+                                    Icon(PulseIcons.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(16.dp))
                                 }
                             }
                         }

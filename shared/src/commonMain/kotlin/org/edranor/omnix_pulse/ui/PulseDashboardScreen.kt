@@ -38,28 +38,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.CloudOff
-import androidx.compose.material.icons.outlined.Email
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Inventory2
-import androidx.compose.material.icons.outlined.LocalShipping
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.MarkEmailUnread
-import androidx.compose.material.icons.outlined.Payment
-import androidx.compose.material.icons.outlined.ReceiptLong
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.SearchOff
-import androidx.compose.material.icons.outlined.Sell
-import androidx.compose.material.icons.outlined.Sensors
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.ShoppingBag
-import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -152,7 +130,7 @@ fun PulseDashboardScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.Sensors, contentDescription = null, tint = Color(0xFF64B5F6), modifier = Modifier.size(16.dp))
+                            Icon(PulseIcons.Sensors, contentDescription = null, tint = Color(0xFF64B5F6), modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "OMNIX PULSE",
@@ -181,7 +159,7 @@ fun PulseDashboardScreen(
                             if (state.isRefreshing) {
                                 CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
                             } else {
-                                Icon(Icons.Outlined.Refresh, contentDescription = "Refresh", tint = Color.White, modifier = Modifier.size(20.dp))
+                                Icon(PulseIcons.Refresh, contentDescription = "Refresh", tint = Color.White, modifier = Modifier.size(20.dp))
                             }
                         }
 
@@ -189,7 +167,7 @@ fun PulseDashboardScreen(
                             onClick = onOpenPairing,
                             modifier = Modifier.size(36.dp),
                         ) {
-                            Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = Color.White, modifier = Modifier.size(20.dp))
+                            Icon(PulseIcons.Settings, contentDescription = "Settings", tint = Color.White, modifier = Modifier.size(20.dp))
                         }
                     }
                 }
@@ -294,7 +272,7 @@ fun PulseDashboardScreen(
                         .padding(12.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Warning, contentDescription = null, tint = PulseRed, modifier = Modifier.size(18.dp))
+                        Icon(PulseIcons.Warning, contentDescription = null, tint = PulseRed, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -350,7 +328,7 @@ fun PulseDashboardScreen(
                                 Text(alert.message, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface)
                             }
                             IconButton(onClick = { onDismissAlert(alert.id) }, modifier = Modifier.size(20.dp)) {
-                                Icon(Icons.Outlined.Close, contentDescription = "Dismiss", tint = alertColor, modifier = Modifier.size(14.dp))
+                                Icon(PulseIcons.Close, contentDescription = "Dismiss", tint = alertColor, modifier = Modifier.size(14.dp))
                             }
                         }
                     }
@@ -393,7 +371,7 @@ fun PulseDashboardScreen(
                     title = "Awaiting Dispatch",
                     count = readyDispatch,
                     subtitle = if (readyDispatch == 1) "1 order to ship" else "$readyDispatch orders to ship",
-                    icon = Icons.Outlined.LocalShipping,
+                    icon = PulseIcons.LocalShipping,
                     color = if (readyDispatch > 0) PulseGreen else MaterialTheme.colorScheme.outline,
                     modifier = Modifier.weight(1f),
                 )
@@ -403,7 +381,7 @@ fun PulseDashboardScreen(
                     title = "Unread Enquiries",
                     count = unreadInquiries,
                     subtitle = if (unreadInquiries == 1) "1 buyer awaiting reply" else "$unreadInquiries buyers awaiting",
-                    icon = Icons.Outlined.MarkEmailUnread,
+                    icon = PulseIcons.MarkEmailUnread,
                     color = if (unreadInquiries > 0) PulseBlue else MaterialTheme.colorScheme.outline,
                     modifier = Modifier.weight(1f),
                 )
@@ -417,7 +395,7 @@ fun PulseDashboardScreen(
                     title = "Invoice Requests",
                     count = invoiceReqs,
                     subtitle = if (invoiceReqs > 0) "Needs total/shipping" else "None pending",
-                    icon = Icons.Outlined.ReceiptLong,
+                    icon = PulseIcons.ReceiptLong,
                     color = if (invoiceReqs > 0) PulseAmber else MaterialTheme.colorScheme.outline,
                     modifier = Modifier.weight(1f),
                 )
@@ -427,7 +405,7 @@ fun PulseDashboardScreen(
                     title = "Pending Payment",
                     count = awaitingPayment,
                     subtitle = if (awaitingPayment > 0) "Active holds" else "No unpaid orders",
-                    icon = Icons.Outlined.Sell,
+                    icon = PulseIcons.Sell,
                     color = if (awaitingPayment > 0) pulseHeadingColor() else MaterialTheme.colorScheme.outline,
                     modifier = Modifier.weight(1f),
                 )
@@ -445,7 +423,7 @@ fun PulseDashboardScreen(
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Email, contentDescription = null, tint = PulseRed, modifier = Modifier.size(14.dp))
+                        Icon(PulseIcons.Email, contentDescription = null, tint = PulseRed, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "$emailFailures outbound email(s) bounced or failed in the last 24h",
@@ -506,7 +484,7 @@ fun PulseDashboardScreen(
                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Outlined.Lock, contentDescription = null, tint = Color.White, modifier = Modifier.size(10.dp))
+                                    Icon(PulseIcons.Lock, contentDescription = null, tint = Color.White, modifier = Modifier.size(10.dp))
                                     Spacer(modifier = Modifier.width(3.dp))
                                     Text("LOCKED", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color.White)
                                 }
@@ -636,7 +614,7 @@ fun PulseDashboardScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.SearchOff, contentDescription = null, tint = PulseAmber, modifier = Modifier.size(14.dp))
+                                Icon(PulseIcons.SearchOff, contentDescription = null, tint = PulseAmber, modifier = Modifier.size(14.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "Zero-Result Buyer Searches (${zeroSearches.size})",
@@ -646,7 +624,7 @@ fun PulseDashboardScreen(
                                 )
                             }
                             Icon(
-                                if (isZeroSearchesExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                                if (isZeroSearchesExpanded) PulseIcons.ExpandLess else PulseIcons.ExpandMore,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                                 tint = MaterialTheme.colorScheme.outline,
@@ -708,7 +686,7 @@ fun PulseDashboardScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                if (overallStatus == "ONLINE") Icons.Outlined.CheckCircle else Icons.Outlined.Warning,
+                                if (overallStatus == "ONLINE") PulseIcons.CheckCircle else PulseIcons.Warning,
                                 contentDescription = null,
                                 tint = statusColor,
                                 modifier = Modifier.size(16.dp),
@@ -722,7 +700,7 @@ fun PulseDashboardScreen(
                             )
                         }
                         Icon(
-                            if (isIntegrityExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                            if (isIntegrityExpanded) PulseIcons.ExpandLess else PulseIcons.ExpandMore,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                             tint = MaterialTheme.colorScheme.outline,
@@ -735,7 +713,7 @@ fun PulseDashboardScreen(
                             IntegrityRow(
                                 label = "Photo Storage",
                                 value = "${storage?.imageCount ?: 0} images (${formatMb(storage?.totalStorageMb ?: 0.0)} MB)",
-                                icon = Icons.Outlined.Storage,
+                                icon = PulseIcons.Storage,
                             )
                             val (emailText, emailIsWarning) = resolveEmailRelayDisplay(
                                 emailStatus = integrity?.email?.status,
@@ -744,7 +722,7 @@ fun PulseDashboardScreen(
                             IntegrityRow(
                                 label = "Email Relay",
                                 value = emailText,
-                                icon = Icons.Outlined.Email,
+                                icon = PulseIcons.Email,
                                 isWarning = emailIsWarning,
                             )
                             IntegrityRow(
@@ -756,12 +734,12 @@ fun PulseDashboardScreen(
                                     if (integrity?.payments?.invoiceEnabled == true) list.add("Invoice/Cheque")
                                     append(if (list.isEmpty()) "None active" else list.joinToString(", "))
                                 },
-                                icon = Icons.Outlined.Payment,
+                                icon = PulseIcons.Payment,
                             )
                             IntegrityRow(
                                 label = "Storefront Version",
                                 value = "v${health?.version ?: "1.0.0"}",
-                                icon = Icons.Outlined.Inventory2,
+                                icon = PulseIcons.Inventory2,
                             )
                         }
                     }
@@ -860,7 +838,7 @@ private fun resolveSyncVisuals(sync: BackofficeSyncMetricsDto): BackofficeSyncVi
     return when (sync.status.lowercase()) {
         "in_sync" -> BackofficeSyncVisuals(
             color = PulseGreen,
-            icon = Icons.Outlined.CheckCircle,
+            icon = PulseIcons.CheckCircle,
             pillText = "BO SYNC · $ageText",
             title = "BackOffice Master In Sync",
             subtitle = null,
@@ -884,7 +862,7 @@ private fun resolveSyncVisuals(sync: BackofficeSyncMetricsDto): BackofficeSyncVi
             }
             BackofficeSyncVisuals(
                 color = PulseAmber,
-                icon = Icons.Outlined.Sync,
+                icon = PulseIcons.Sync,
                 pillText = "BO PENDING · $ageText",
                 title = "Sync Pending",
                 subtitle = if (parts.isNotEmpty()) parts.joinToString(", ") else "Storefront updates waiting for next poll",
@@ -895,7 +873,7 @@ private fun resolveSyncVisuals(sync: BackofficeSyncMetricsDto): BackofficeSyncVi
             val lagNote = if (unmirrored > 0) " · $unmirrored unmirrored item(s) on VPS only" else ""
             BackofficeSyncVisuals(
                 color = PulseRed,
-                icon = Icons.Outlined.CloudOff,
+                icon = PulseIcons.CloudOff,
                 pillText = "BO OFFLINE · $ageText",
                 title = "BackOffice Offline",
                 subtitle = "No heartbeat within ${sync.pollIntervalSeconds}s poll window$lagNote",
@@ -903,21 +881,21 @@ private fun resolveSyncVisuals(sync: BackofficeSyncMetricsDto): BackofficeSyncVi
         }
         "drift_detected" -> BackofficeSyncVisuals(
             color = PulseRed,
-            icon = Icons.Outlined.Warning,
+            icon = PulseIcons.Warning,
             pillText = "BO DRIFT",
             title = "Parity Drift Detected",
             subtitle = sync.driftSummary ?: "Storefront and BackOffice catalog/order counts differ.",
         )
         "sync_error" -> BackofficeSyncVisuals(
             color = PulseRed,
-            icon = Icons.Outlined.Warning,
+            icon = PulseIcons.Warning,
             pillText = "BO ERROR",
             title = "BackOffice Sync Error",
             subtitle = sync.lastError ?: sync.lastSummary ?: "BackOffice reported a sync cycle error.",
         )
         else -> BackofficeSyncVisuals(
             color = PulseAmber,
-            icon = Icons.Outlined.Warning,
+            icon = PulseIcons.Warning,
             pillText = "BO UNSYNCED",
             title = "Awaiting First Sync",
             subtitle = "Start Omnix BackOffice to pull Storefront data and establish master parity.",
@@ -995,7 +973,7 @@ private fun BackofficeSyncCard(
                         color = visuals.color,
                     )
                     Icon(
-                        if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        if (expanded) PulseIcons.ExpandLess else PulseIcons.ExpandMore,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.outline,
@@ -1025,7 +1003,7 @@ private fun BackofficeSyncCard(
                 val localStatusPart = sync.localBackupStatus?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        Icons.Outlined.Storage,
+                        PulseIcons.Storage,
                         contentDescription = null,
                         tint = backupColor,
                         modifier = Modifier.size(13.dp),
@@ -1059,7 +1037,7 @@ private fun BackofficeSyncCard(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        if (offPcWarn) Icons.Outlined.Warning else Icons.Outlined.Lock,
+                        if (offPcWarn) PulseIcons.Warning else PulseIcons.Lock,
                         contentDescription = null,
                         tint = offPcColor,
                         modifier = Modifier.size(13.dp),
@@ -1085,59 +1063,59 @@ private fun BackofficeSyncCard(
                     IntegrityRow(
                         label = "Active Listings",
                         value = "SF ${sf.activeListings} / BO ${bo?.activeListings?.toString() ?: "—"}",
-                        icon = Icons.Outlined.Inventory2,
+                        icon = PulseIcons.Inventory2,
                         isWarning = bo != null && sf.activeListings != bo.activeListings,
                     )
                     IntegrityRow(
                         label = "Reserved / Sold",
                         value = "SF ${sf.reservedListings}/${sf.soldListings} · BO ${bo?.reservedListings?.toString() ?: "—"}/${bo?.soldListings?.toString() ?: "—"}",
-                        icon = Icons.Outlined.Sell,
+                        icon = PulseIcons.Sell,
                         isWarning = bo != null && (sf.reservedListings != bo.reservedListings || sf.soldListings != bo.soldListings),
                     )
                     IntegrityRow(
                         label = "Orders / Collectors",
                         value = "SF ${sf.ordersCount}/${sf.customersCount} · BO ${bo?.ordersCount?.toString() ?: "—"}/${bo?.customersCount?.toString() ?: "—"}",
-                        icon = Icons.Outlined.ShoppingBag,
+                        icon = PulseIcons.ShoppingBag,
                         isWarning = bo != null && (sf.ordersCount != bo.ordersCount || sf.customersCount != bo.customersCount),
                     )
                     IntegrityRow(
                         label = "Edge Queue · Orders",
                         value = "${sync.unpulledOrdersCount}",
-                        icon = Icons.Outlined.ReceiptLong,
+                        icon = PulseIcons.ReceiptLong,
                         isWarning = sync.unpulledOrdersCount > 0,
                     )
                     if (sync.unpulledCustomersCount > 0) {
                         IntegrityRow(
                             label = "Edge Queue · Collectors",
                             value = "${sync.unpulledCustomersCount}",
-                            icon = Icons.Outlined.ShoppingBag,
+                            icon = PulseIcons.ShoppingBag,
                             isWarning = true,
                         )
                     }
                     IntegrityRow(
                         label = "Edge Queue · Events",
                         value = "${sync.unacknowledgedEvents}",
-                        icon = Icons.Outlined.Sync,
+                        icon = PulseIcons.Sync,
                         isWarning = sync.unacknowledgedEvents > 0,
                     )
                     IntegrityRow(
                         label = "Edge Queue · Listings",
                         value = "${sync.queuedListingsCount}",
-                        icon = Icons.Outlined.Inventory2,
+                        icon = PulseIcons.Inventory2,
                         isWarning = sync.queuedListingsCount > 0,
                     )
                     if (sync.cmsDirty) {
                         IntegrityRow(
                             label = "Edge Queue · CMS",
                             value = "Push pending",
-                            icon = Icons.Outlined.Sync,
+                            icon = PulseIcons.Sync,
                             isWarning = true,
                         )
                     }
                     IntegrityRow(
                         label = "Poll Interval / Mode",
                         value = "${sync.pollIntervalSeconds}s · ${if (sync.daemonEnabled) "Auto-daemon" else "Manual"}",
-                        icon = Icons.Outlined.Sensors,
+                        icon = PulseIcons.Sensors,
                     )
                 }
             }
