@@ -31,6 +31,7 @@ import org.edranor.omnix_pulse.data.InMemoryKeyValueStorage
 import org.edranor.omnix_pulse.data.KeyValueStorage
 import org.edranor.omnix_pulse.data.PulseConfigRepository
 import org.edranor.omnix_pulse.data.PulseHealthClient
+import org.edranor.omnix_pulse.data.PulseHttpException
 import org.edranor.omnix_pulse.data.StorefrontConnectionConfig
 import org.edranor.omnix_pulse.data.StorefrontHealthMetricsDto
 import org.edranor.omnix_pulse.ui.PulseViewModel
@@ -605,6 +606,80 @@ class PulseViewModelTest {
             vm.selectStorefront("store_b")
             assertEquals(null, vm.uiState.value.storefrontActionError)
             assertEquals("store_b", vm.uiState.value.activeConfig?.id)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun testSaveStorefrontEarlyValidationFailureCancelsInFlightTestConnection() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val client = ScriptedHealthClient { _, _, _, _ ->
+            started.complete(Unit)
+            try {
+                release.await()
+            } catch (_: Throwable) {
+            }
+            Result.success(HealthResponse(healthStatus = "ok") to 12L)
+        }
+        val repo = PulseConfigRepository(InMemoryKeyValueStorage())
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val vm = PulseViewModel(repository = repo, apiClient = client, scopeOverride = testScope)
+            vm.openPairingDialog()
+            vm.testConnection("https://shop.example.com", "omnix_pk_1")
+            started.await()
+            assertTrue(vm.uiState.value.isTestingConnection)
+
+            // Trigger early validation failure while testConnection is in flight
+            vm.saveStorefront("Shop", "https://shop.example.com?bad=1", "omnix_pk_1")
+            assertFalse(vm.uiState.value.isTestingConnection)
+            assertFalse(vm.uiState.value.testIsSuccess)
+            val feedback = vm.uiState.value.testFeedback
+            assertNotNull(feedback)
+
+            // Stale testConnection completing must NOT overwrite saveStorefront's validation error
+            release.complete(Unit)
+            delay(50L)
+            assertFalse(vm.uiState.value.isTestingConnection)
+            assertFalse(vm.uiState.value.testIsSuccess)
+            assertEquals(feedback, vm.uiState.value.testFeedback)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun testBackgroundRefreshSurfacesTyped401HttpExceptionImmediately() = runBlocking {
+        var calls = 0
+        val client = ScriptedHealthClient { _, _, _, _ ->
+            calls++
+            if (calls == 1) {
+                Result.success(HealthResponse(healthStatus = "ok", listingCount = 5) to 15L)
+            } else {
+                Result.failure(PulseHttpException(statusCode = 401, message = "Token rejected", retryable = false))
+            }
+        }
+        val repo = PulseConfigRepository(InMemoryKeyValueStorage()).apply {
+            saveConfig(
+                StorefrontConnectionConfig(
+                    id = "store_a",
+                    name = "Store A",
+                    url = "https://store-a.example.com",
+                    token = "omnix_pk_a",
+                    isDefault = true,
+                ),
+            )
+        }
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val vm = PulseViewModel(repository = repo, apiClient = client, scopeOverride = testScope)
+            awaitCondition { vm.uiState.value.health?.listingCount == 5 }
+
+            vm.refresh(forceRefresh = false, isBackground = true)
+            awaitCondition { vm.uiState.value.errorMessage != null }
+            assertEquals("Token rejected", vm.uiState.value.errorMessage)
         } finally {
             testScope.cancel()
         }

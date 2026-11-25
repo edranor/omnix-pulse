@@ -34,6 +34,7 @@ import org.edranor.omnix_pulse.data.HealthResponse
 import org.edranor.omnix_pulse.data.PulseApiClient
 import org.edranor.omnix_pulse.data.PulseConfigRepository
 import org.edranor.omnix_pulse.data.PulseHealthClient
+import org.edranor.omnix_pulse.data.PulseHttpException
 import org.edranor.omnix_pulse.data.PulsePairingPayload
 import org.edranor.omnix_pulse.data.StorefrontConnectionConfig
 import org.edranor.omnix_pulse.domain.PulseAlert
@@ -207,7 +208,8 @@ class PulseViewModel(
                 onFailure = { error ->
                     if (generation != refreshGeneration || _uiState.value.activeConfig?.id != targetConfigId) return@fold
                     consecutiveFailures++
-                    val isAuthError = error.message?.contains("Unauthorized", ignoreCase = true) == true ||
+                    val isAuthError = (error as? PulseHttpException)?.statusCode == 401 ||
+                        error.message?.contains("Unauthorized", ignoreCase = true) == true ||
                         error.message?.contains("Storefront API Key", ignoreCase = true) == true
                     // On background wake/poll, don't flash an error banner on a single transient glitch unless authentication failed
                     val shouldShowError = !isBackground || isAuthError || consecutiveFailures >= 2 || _uiState.value.health == null
@@ -264,9 +266,11 @@ class PulseViewModel(
     }
 
     fun saveStorefront(name: String, url: String, token: String) {
+        cancelTestConnection()
         if (PulseApiClient.isStorefrontAdminToken(token)) {
             _uiState.update {
                 it.copy(
+                    isTestingConnection = false,
                     testIsSuccess = false,
                     testFeedback = "Storefront API Key (omnix_sk_...) cannot be used in Omnix Pulse. Enter the read-only Omnix Pulse API Key (omnix_pk_...).",
                 )
@@ -277,6 +281,7 @@ class PulseViewModel(
         if (!PulseConfigRepository.isValidStorefrontUrl(cleanUrl)) {
             _uiState.update {
                 it.copy(
+                    isTestingConnection = false,
                     testIsSuccess = false,
                     testFeedback = "Storefront URL must use https:// (http:// is allowed only for local loopback hosts).",
                 )
@@ -297,6 +302,7 @@ class PulseViewModel(
         }.onFailure { err ->
             _uiState.update {
                 it.copy(
+                    isTestingConnection = false,
                     testIsSuccess = false,
                     testFeedback = "Unable to save credentials securely: ${err.message ?: "storage error"}",
                 )
@@ -528,6 +534,7 @@ class PulseViewModel(
     override fun onCleared() {
         pollingJob?.cancel()
         refreshJob?.cancel()
+        cancelTestConnection()
         apiClient.close()
         super.onCleared()
     }
