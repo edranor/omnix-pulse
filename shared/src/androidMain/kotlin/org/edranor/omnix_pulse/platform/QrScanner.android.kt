@@ -22,6 +22,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.ImageFormat
+import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
@@ -204,6 +205,7 @@ actual fun PlatformQrScannerDialog(
                             modifier = Modifier.fillMaxSize(),
                             factory = { viewContext ->
                                 TextureView(viewContext).apply {
+                                    val textureView = this
                                     surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                                         override fun onSurfaceTextureAvailable(
                                             surfaceTexture: SurfaceTexture,
@@ -216,7 +218,10 @@ actual fun PlatformQrScannerDialog(
                                                 cameraError = null
                                                 startCameraQrScanner(
                                                     context = viewContext,
+                                                    textureView = textureView,
                                                     surfaceTexture = surfaceTexture,
+                                                    viewWidth = width,
+                                                    viewHeight = height,
                                                     holder = holder,
                                                     mainHandler = mainHandler,
                                                     onQrCodeScanned = { decoded -> currentOnQrCodeScanned(decoded) },
@@ -229,7 +234,20 @@ actual fun PlatformQrScannerDialog(
                                             surfaceTexture: SurfaceTexture,
                                             width: Int,
                                             height: Int,
-                                        ) = Unit
+                                        ) {
+                                            val (previewSize, sensorOrientation) = synchronized(holder.lock) {
+                                                holder.previewSize to holder.sensorOrientation
+                                            }
+                                            if (previewSize != null) {
+                                                applyPreviewTransform(
+                                                    textureView = textureView,
+                                                    viewWidth = width,
+                                                    viewHeight = height,
+                                                    previewSize = previewSize,
+                                                    sensorOrientation = sensorOrientation,
+                                                )
+                                            }
+                                        }
 
                                         override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
                                             holder.stopSession()
@@ -295,6 +313,8 @@ private class CameraScannerHolder {
     var imageReader: ImageReader? = null
     var previewSurface: Surface? = null
     var handlerThread: HandlerThread? = null
+    var previewSize: Size? = null
+    var sensorOrientation: Int = 90
     var isDisposed = false
     var sessionGeneration = 0
 
@@ -330,6 +350,7 @@ private class CameraScannerHolder {
             } catch (_: Exception) {
             }
             handlerThread = null
+            previewSize = null
         }
     }
 
@@ -344,7 +365,10 @@ private class CameraScannerHolder {
 @SuppressLint("MissingPermission")
 private fun startCameraQrScanner(
     context: Context,
+    textureView: TextureView,
     surfaceTexture: SurfaceTexture,
+    viewWidth: Int,
+    viewHeight: Int,
     holder: CameraScannerHolder,
     mainHandler: Handler,
     onQrCodeScanned: (String) -> Unit,
@@ -363,6 +387,7 @@ private fun startCameraQrScanner(
         }
 
         val characteristics = manager.getCameraCharacteristics(cameraId)
+        val sensorOrientation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
         val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
         val previewSize = chooseTargetSize(map?.getOutputSizes(SurfaceTexture::class.java))
         val analysisSize = chooseTargetSize(map?.getOutputSizes(ImageFormat.YUV_420_888))
@@ -421,7 +446,24 @@ private fun startCameraQrScanner(
             holder.handlerThread = thread
             holder.imageReader = imageReader
             holder.previewSurface = previewSurface
+            holder.previewSize = previewSize
+            holder.sensorOrientation = sensorOrientation
             holder.sessionGeneration
+        }
+
+        mainHandler.post {
+            val active = synchronized(holder.lock) {
+                !holder.isDisposed && holder.sessionGeneration == sessionGen
+            }
+            if (active) {
+                applyPreviewTransform(
+                    textureView = textureView,
+                    viewWidth = viewWidth,
+                    viewHeight = viewHeight,
+                    previewSize = previewSize,
+                    sensorOrientation = sensorOrientation,
+                )
+            }
         }
 
         val supportsContinuousFocus = characteristics
@@ -495,6 +537,85 @@ private fun startCameraQrScanner(
         holder.stopSession()
         mainHandler.post { onError(e.message ?: "Unable to open camera.") }
     }
+}
+
+internal data class PreviewTransformSpec(
+    val scaleX: Float,
+    val scaleY: Float,
+    val rotationDegrees: Float,
+)
+
+internal fun computePreviewTransform(
+    viewWidth: Int,
+    viewHeight: Int,
+    bufferWidth: Int,
+    bufferHeight: Int,
+    sensorOrientation: Int,
+    displayRotation: Int,
+): PreviewTransformSpec {
+    if (viewWidth <= 0 || viewHeight <= 0 || bufferWidth <= 0 || bufferHeight <= 0) {
+        return PreviewTransformSpec(scaleX = 1f, scaleY = 1f, rotationDegrees = 0f)
+    }
+
+    val normalizedSensor = ((sensorOrientation % 360) + 360) % 360
+    val displayRotationDegrees = when (displayRotation) {
+        Surface.ROTATION_90 -> 90
+        Surface.ROTATION_180 -> 180
+        Surface.ROTATION_270 -> 270
+        else -> 0
+    }
+
+    val swapNaturalAxes = (normalizedSensor % 180) != 0
+    val naturalWidth = if (swapNaturalAxes) bufferHeight.toFloat() else bufferWidth.toFloat()
+    val naturalHeight = if (swapNaturalAxes) bufferWidth.toFloat() else bufferHeight.toFloat()
+
+    val vw = viewWidth.toFloat()
+    val vh = viewHeight.toFloat()
+    val isQuarterTurn = (displayRotationDegrees % 180) != 0
+
+    // Center-crop scale so the preview fills the TextureView without aspect distortion.
+    val uniformScale = if (isQuarterTurn) {
+        maxOf(vw / naturalHeight, vh / naturalWidth)
+    } else {
+        maxOf(vw / naturalWidth, vh / naturalHeight)
+    }
+
+    val scaleX = (naturalWidth * uniformScale) / vw
+    val scaleY = (naturalHeight * uniformScale) / vh
+    val rotationDegrees = ((360 - displayRotationDegrees) % 360).toFloat()
+
+    return PreviewTransformSpec(
+        scaleX = scaleX,
+        scaleY = scaleY,
+        rotationDegrees = rotationDegrees,
+    )
+}
+
+private fun applyPreviewTransform(
+    textureView: TextureView,
+    viewWidth: Int,
+    viewHeight: Int,
+    previewSize: Size,
+    sensorOrientation: Int,
+) {
+    val displayRotation = textureView.display?.rotation ?: Surface.ROTATION_0
+    val spec = computePreviewTransform(
+        viewWidth = viewWidth,
+        viewHeight = viewHeight,
+        bufferWidth = previewSize.width,
+        bufferHeight = previewSize.height,
+        sensorOrientation = sensorOrientation,
+        displayRotation = displayRotation,
+    )
+    val centerX = viewWidth / 2f
+    val centerY = viewHeight / 2f
+    val matrix = Matrix().apply {
+        setScale(spec.scaleX, spec.scaleY, centerX, centerY)
+        if (spec.rotationDegrees != 0f) {
+            postRotate(spec.rotationDegrees, centerX, centerY)
+        }
+    }
+    textureView.setTransform(matrix)
 }
 
 private fun chooseTargetSize(candidates: Array<Size>?): Size {
