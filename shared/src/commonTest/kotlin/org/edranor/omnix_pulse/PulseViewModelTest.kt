@@ -525,4 +525,33 @@ class PulseViewModelTest {
             testScope.cancel()
         }
     }
+
+    @Test
+    fun testSetPollingIntervalClampsBoundsInViewModelAndRepository() = runBlocking {
+        val client = ScriptedHealthClient { _, _, _, _ ->
+            Result.success(HealthResponse() to 10L)
+        }
+        val repo = PulseConfigRepository(InMemoryKeyValueStorage())
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val vm = PulseViewModel(repository = repo, apiClient = client, scopeOverride = testScope)
+
+            vm.setPollingInterval(0)
+            assertEquals(5, vm.uiState.value.pollingIntervalSeconds)
+            assertEquals(5, repo.getPollingIntervalSeconds())
+
+            vm.setPollingInterval(-10)
+            assertEquals(5, vm.uiState.value.pollingIntervalSeconds)
+
+            vm.setPollingInterval(999)
+            assertEquals(300, vm.uiState.value.pollingIntervalSeconds)
+            assertEquals(300, repo.getPollingIntervalSeconds())
+
+            vm.setPollingInterval(30)
+            assertEquals(30, vm.uiState.value.pollingIntervalSeconds)
+            assertEquals(30, repo.getPollingIntervalSeconds())
+        } finally {
+            testScope.cancel()
+        }
+    }
 }

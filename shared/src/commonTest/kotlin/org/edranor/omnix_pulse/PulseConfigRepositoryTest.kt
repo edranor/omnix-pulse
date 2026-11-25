@@ -143,8 +143,12 @@ class PulseConfigRepositoryTest {
         repository.setPollingIntervalSeconds(30)
         assertEquals(30, repository.getPollingIntervalSeconds())
 
-        // Out of bounds defaults to 15
+        // Out of bounds values are clamped to 5..300 on write
         repository.setPollingIntervalSeconds(1000)
+        assertEquals(300, repository.getPollingIntervalSeconds())
+
+        // Corrupted out-of-bounds value already in storage falls back to default 15
+        storage.putInt("pulse_polling_interval", 1000)
         assertEquals(15, repository.getPollingIntervalSeconds())
     }
 
@@ -215,5 +219,23 @@ class PulseConfigRepositoryTest {
         assertEquals(1, all.size, "Renaming storefront for the same URL must not create a duplicate")
         assertEquals("Renamed Shop", all[0].name)
         assertEquals("omnix_pk_2", all[0].token)
+    }
+
+    @Test
+    fun testSetPollingIntervalSecondsClampsOutOfRangeValues() {
+        repository.setPollingIntervalSeconds(0)
+        assertEquals(5, repository.getPollingIntervalSeconds())
+
+        repository.setPollingIntervalSeconds(-60)
+        assertEquals(5, repository.getPollingIntervalSeconds())
+
+        repository.setPollingIntervalSeconds(4)
+        assertEquals(5, repository.getPollingIntervalSeconds())
+
+        repository.setPollingIntervalSeconds(301)
+        assertEquals(300, repository.getPollingIntervalSeconds())
+
+        repository.setPollingIntervalSeconds(60)
+        assertEquals(60, repository.getPollingIntervalSeconds())
     }
 }

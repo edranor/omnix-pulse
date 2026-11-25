@@ -463,8 +463,9 @@ class PulseViewModel(
     }
 
     fun setPollingInterval(seconds: Int) {
-        repository.setPollingIntervalSeconds(seconds)
-        _uiState.update { it.copy(pollingIntervalSeconds = seconds) }
+        val clamped = PulseConfigRepository.clampPollingIntervalSeconds(seconds)
+        repository.setPollingIntervalSeconds(clamped)
+        _uiState.update { it.copy(pollingIntervalSeconds = clamped) }
         startPollingLoop()
     }
 

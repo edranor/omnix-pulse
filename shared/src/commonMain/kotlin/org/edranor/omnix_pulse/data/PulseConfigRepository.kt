@@ -35,7 +35,12 @@ class PulseConfigRepository(
         private const val KEY_ACTIVE_ID = "pulse_active_config_id"
         private const val KEY_POLLING_INTERVAL = "pulse_polling_interval"
         private const val DEFAULT_INTERVAL_SECONDS = 15
+        const val MIN_POLLING_INTERVAL_SECONDS = 5
+        const val MAX_POLLING_INTERVAL_SECONDS = 300
         private val LOOPBACK_HOSTS = setOf("localhost", "127.0.0.1", "::1", "10.0.2.2")
+
+        fun clampPollingIntervalSeconds(seconds: Int): Int =
+            seconds.coerceIn(MIN_POLLING_INTERVAL_SECONDS, MAX_POLLING_INTERVAL_SECONDS)
 
         fun storefrontIdForUrl(url: String): String {
             val normalized = url.trim().removeSuffix("/").lowercase()
@@ -141,11 +146,11 @@ class PulseConfigRepository(
 
     fun getPollingIntervalSeconds(): Int {
         val interval = storage.getInt(KEY_POLLING_INTERVAL, DEFAULT_INTERVAL_SECONDS)
-        return if (interval in 5..300) interval else DEFAULT_INTERVAL_SECONDS
+        return if (interval in MIN_POLLING_INTERVAL_SECONDS..MAX_POLLING_INTERVAL_SECONDS) interval else DEFAULT_INTERVAL_SECONDS
     }
 
     fun setPollingIntervalSeconds(seconds: Int) {
-        storage.putInt(KEY_POLLING_INTERVAL, seconds)
+        storage.putInt(KEY_POLLING_INTERVAL, clampPollingIntervalSeconds(seconds))
     }
 
     fun parsePairingPayload(payloadJson: String): PulsePairingPayload? {
