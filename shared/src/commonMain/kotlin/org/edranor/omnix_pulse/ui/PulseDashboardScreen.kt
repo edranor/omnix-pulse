@@ -561,7 +561,7 @@ fun PulseDashboardScreen(
                             Text(
                                 text = "Rev: ${formatAmount(revenue, currencySym)}",
                                 fontSize = 10.sp,
-                                color = MaterialTheme.colorScheme.outline,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -600,7 +600,7 @@ fun PulseDashboardScreen(
                             Text(
                                 text = "${formatAmount(catalog?.activeCatalogValue ?: 0.0, currencySym)} value",
                                 fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.outline,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
 
@@ -615,7 +615,7 @@ fun PulseDashboardScreen(
                             Text(
                                 text = "${catalog?.soldCount ?: 0} sold, ${catalog?.reservedCount ?: 0} on hold",
                                 fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.outline,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -678,7 +678,7 @@ fun PulseDashboardScreen(
                                         Text(
                                             text = "${item.count} searches",
                                             fontSize = 10.sp,
-                                            color = MaterialTheme.colorScheme.outline,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
                                 }
@@ -817,7 +817,7 @@ private fun ActionHeroCard(
 
             Spacer(modifier = Modifier.height(8.dp))
             Text(title, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
-            Text(subtitle, fontSize = 10.sp, color = MaterialTheme.colorScheme.outline, maxLines = 1)
+            Text(subtitle, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
     }
 }

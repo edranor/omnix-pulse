@@ -401,7 +401,7 @@ fun PulsePairingDialog(
                                             }
                                         }
                                     }
-                                    Text(config.url, fontSize = 10.sp, color = MaterialTheme.colorScheme.outline)
+                                    Text(config.url, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
 
                                 IconButton(
