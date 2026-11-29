@@ -1,18 +1,11 @@
 /*
  * Copyright (C) 2026 Robert Scott
  *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
+ * SPDX-License-Identifier: MPL-2.0
  *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
 package org.edranor.omnix_pulse.ui
@@ -35,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -46,7 +40,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,13 +54,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
+import org.edranor.omnix_pulse.data.StorefrontConnectionConfig
 import org.edranor.omnix_pulse.platform.PlatformQrScannerDialog
 import org.edranor.omnix_pulse.platform.isInAppQrScannerSupported
 import org.edranor.omnix_pulse.platform.readPlainText
@@ -84,6 +83,7 @@ fun PulsePairingDialog(
     onDeleteStorefront: (id: String) -> Unit,
     onTestConnection: (url: String, token: String) -> Unit,
     onSetPollingInterval: (seconds: Int) -> Unit,
+    onSetAutoPolling: (enabled: Boolean) -> Unit = {},
 ) {
     var rawJsonInput by remember { mutableStateOf("") }
     var nameInput by remember(state.activeConfig) { mutableStateOf(state.activeConfig?.name ?: "Omnix Storefront") }
@@ -92,7 +92,9 @@ fun PulsePairingDialog(
     var parseError by remember(state.pairingError) { mutableStateOf(state.pairingError) }
     var isQrScannerOpen by remember { mutableStateOf(false) }
     var showPasteBox by remember { mutableStateOf(false) }
+    var pendingDeleteConfig by remember { mutableStateOf<StorefrontConnectionConfig?>(null) }
     val clipboard = LocalClipboard.current
+    val uriHandler = LocalUriHandler.current
     val coroutineScope = rememberCoroutineScope()
 
     val canDismiss = state.activeConfig != null
@@ -416,7 +418,7 @@ fun PulsePairingDialog(
                                 }
 
                                 IconButton(
-                                    onClick = { onDeleteStorefront(config.id) },
+                                    onClick = { pendingDeleteConfig = config },
                                     modifier = Modifier.size(24.dp),
                                 ) {
                                     Icon(PulseIcons.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(16.dp))
@@ -426,33 +428,126 @@ fun PulsePairingDialog(
                     }
                 }
 
-                // Section 4: Polling Interval Preference
+                // Section 4: Polling Interval & Auto-Poll Preference
                 Spacer(modifier = Modifier.height(14.dp))
                 HorizontalDivider()
                 Spacer(modifier = Modifier.height(10.dp))
-                Text("Foreground Refresh Interval", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Foreground Auto-Polling", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Text(
+                            text = if (state.isAutoPolling) {
+                                "Automatically refresh metrics while app is open"
+                            } else {
+                                "Paused — use pull-to-refresh or Refresh button"
+                            },
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = state.isAutoPolling,
+                        onCheckedChange = { onSetAutoPolling(it) },
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text("Refresh Interval", fontWeight = FontWeight.SemiBold, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(10 to "10s", 15 to "15s", 30 to "30s", 60 to "1m").forEach { (sec, label) ->
                         val isSelected = state.pollingIntervalSeconds == sec
+                        val alpha = if (state.isAutoPolling) 1f else 0.45f
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(if (isSelected) PulseNavy else MaterialTheme.colorScheme.surfaceVariant)
-                                .clickable { onSetPollingInterval(sec) }
+                                .background(
+                                    if (isSelected) {
+                                        PulseNavy.copy(alpha = alpha)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)
+                                    },
+                                )
+                                .clickable(enabled = state.isAutoPolling) { onSetPollingInterval(sec) }
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                         ) {
                             Text(
                                 text = label,
                                 fontSize = 11.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
                             )
                         }
                     }
                 }
+
+                // Section 5: Copyright & Open Source Notice
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider()
+                Spacer(modifier = Modifier.height(10.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = "Copyright © 2026 Robert Scott · MPL-2.0",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Source code on GitHub",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = PulseBlue,
+                        textDecoration = TextDecoration.Underline,
+                        modifier = Modifier.clickable {
+                            runCatching {
+                                uriHandler.openUri("https://github.com/edranor/omnix-pulse")
+                            }
+                        },
+                    )
+                }
             }
         }
+    }
+
+    pendingDeleteConfig?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteConfig = null },
+            title = { Text("Remove Storefront?") },
+            text = {
+                Column {
+                    Text("This will remove the saved storefront and its Pulse API key from this device.")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(target.name, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        target.url,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingDeleteConfig = null
+                        onDeleteStorefront(target.id)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PulseRed),
+                ) {
+                    Text("Remove")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteConfig = null }) {
+                    Text("Cancel")
+                }
+            },
+        )
     }
 
     if (isQrScannerOpen) {

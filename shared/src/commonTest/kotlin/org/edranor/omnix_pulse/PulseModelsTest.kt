@@ -1,18 +1,11 @@
 /*
  * Copyright (C) 2026 Robert Scott
  *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
+ * SPDX-License-Identifier: MPL-2.0
  *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
 package org.edranor.omnix_pulse
@@ -32,6 +25,7 @@ import org.edranor.omnix_pulse.ui.checkoutLocksLabel
 import org.edranor.omnix_pulse.ui.currencySymbol
 import org.edranor.omnix_pulse.ui.formatAmount
 import org.edranor.omnix_pulse.ui.formatMb
+import org.edranor.omnix_pulse.ui.formatStorageBreakdown
 import org.edranor.omnix_pulse.ui.resolveEmailRelayDisplay
 import org.edranor.omnix_pulse.ui.resolveOverallStatus
 import kotlin.test.Test
@@ -265,6 +259,11 @@ class PulseModelsTest {
         assertEquals("1239.8", formatMb(1239.75))
         assertEquals("-0.4", formatMb(-0.36))
         assertEquals("0.0", formatMb(Double.POSITIVE_INFINITY))
+
+        assertNull(formatStorageBreakdown(0L, 0L))
+        assertEquals("DB 5.0 MB", formatStorageBreakdown(5L * 1024L * 1024L, 0L))
+        assertEquals("Vault 2.5 MB", formatStorageBreakdown(0L, (2.5 * 1024 * 1024).toLong()))
+        assertEquals("DB 10.0 MB · Vault 1.5 MB", formatStorageBreakdown(10L * 1024L * 1024L, (1.5 * 1024 * 1024).toLong()))
 
         assertEquals("£", currencySymbol("GBP"))
         assertEquals("€", currencySymbol("eur"))

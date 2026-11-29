@@ -1,18 +1,11 @@
 /*
  * Copyright (C) 2026 Robert Scott
  *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
+ * SPDX-License-Identifier: MPL-2.0
  *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
 package org.edranor.omnix_pulse.ui
@@ -42,12 +35,14 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,17 +68,21 @@ import org.edranor.omnix_pulse.theme.PulseNavy
 import org.edranor.omnix_pulse.theme.PulseRed
 import org.edranor.omnix_pulse.theme.pulseHeadingColor
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PulseDashboardScreen(
     state: PulseUiState,
     onRefresh: () -> Unit,
     onOpenPairing: () -> Unit,
     onDismissAlert: (String) -> Unit,
+    onDismissAllAlerts: () -> Unit = {},
+    onResumeAutoPolling: () -> Unit = {},
 ) {
     val scrollState = rememberScrollState()
     var isBackofficeSyncExpanded by remember { mutableStateOf(false) }
     var isZeroSearchesExpanded by remember { mutableStateOf(false) }
     var isIntegrityExpanded by remember { mutableStateOf(false) }
+    var showAllAlerts by remember { mutableStateOf(false) }
 
     val health = state.health
     val metrics = health?.metrics
@@ -241,22 +240,51 @@ fun PulseDashboardScreen(
                     }
 
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Updated: ${state.lastUpdatedText ?: "Never"}",
-                        fontSize = 11.sp,
-                        color = Color(0xFF90A4AE),
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (!state.isAutoPolling) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(PulseAmber.copy(alpha = 0.25f))
+                                    .border(1.dp, PulseAmber, RoundedCornerShape(10.dp))
+                                    .clickable { onResumeAutoPolling() }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = "PAUSED",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+                        Text(
+                            text = "Updated: ${state.lastUpdatedText ?: "Never"}",
+                            fontSize = 11.sp,
+                            color = Color(0xFF90A4AE),
+                        )
+                    }
                 }
             }
         }
 
-        // Main Scrollable Content
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp)
-                .verticalScroll(scrollState),
+        // Main Scrollable Content with Pull-to-Refresh
+        PullToRefreshBox(
+            isRefreshing = state.isRefreshing,
+            onRefresh = {
+                if (state.activeConfig != null) {
+                    onRefresh()
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp)
+                    .verticalScroll(scrollState),
+            ) {
             Spacer(modifier = Modifier.height(12.dp))
 
             // Error Banner (if offline or error)
@@ -303,7 +331,49 @@ fun PulseDashboardScreen(
 
             // Notification / Event Alerts Banner
             if (state.alerts.isNotEmpty()) {
-                state.alerts.take(2).forEach { alert ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "ALERTS (${state.alerts.size})",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        letterSpacing = 1.sp,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (state.alerts.size > 2) {
+                            Text(
+                                text = if (showAllAlerts) "Show less" else "+${state.alerts.size - 2} more",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = PulseBlue,
+                                modifier = Modifier.clickable { showAllAlerts = !showAllAlerts },
+                            )
+                        }
+                        if (state.alerts.size > 1) {
+                            Text(
+                                text = "Dismiss all",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.clickable {
+                                    showAllAlerts = false
+                                    onDismissAllAlerts()
+                                },
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+
+                val visibleAlerts = if (showAllAlerts) state.alerts else state.alerts.take(2)
+                visibleAlerts.forEach { alert ->
                     val alertColor = when (alert.priority) {
                         org.edranor.omnix_pulse.domain.AlertPriority.CRITICAL -> PulseRed
                         org.edranor.omnix_pulse.domain.AlertPriority.HIGH -> PulseAmber
@@ -411,9 +481,10 @@ fun PulseDashboardScreen(
                 )
             }
 
-            // Email delivery warning banner if failures > 0
+            // Email delivery warning banner if failures > 0 or lastError is reported
             val emailFailures = integrity?.email?.failedCount ?: 0
-            if (emailFailures > 0) {
+            val lastEmailError = integrity?.email?.lastError?.message?.trim().orEmpty()
+            if (emailFailures > 0 || lastEmailError.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Box(
                     modifier = Modifier
@@ -422,15 +493,35 @@ fun PulseDashboardScreen(
                         .background(PulseRed.copy(alpha = 0.1f))
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(PulseIcons.Email, contentDescription = null, tint = PulseRed, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "$emailFailures outbound email(s) bounced or failed in the last 24h",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = PulseRed,
+                    Row(verticalAlignment = Alignment.Top) {
+                        Icon(
+                            PulseIcons.Email,
+                            contentDescription = null,
+                            tint = PulseRed,
+                            modifier = Modifier.padding(top = 2.dp).size(14.dp),
                         )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (emailFailures > 0) {
+                                    "$emailFailures outbound email(s) bounced or failed in the last 24h"
+                                } else {
+                                    "Email relay reported a delivery error"
+                                },
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = PulseRed,
+                            )
+                            if (lastEmailError.isNotEmpty()) {
+                                Text(
+                                    text = lastEmailError,
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -490,6 +581,20 @@ fun PulseDashboardScreen(
                                 }
                             }
                         }
+                    }
+
+                    val abandonedCheckouts = shopFloor?.abandonedCheckoutLocks ?: 0
+                    if (abandonedCheckouts > 0) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (abandonedCheckouts == 1) {
+                                "1 abandoned checkout lock"
+                            } else {
+                                "$abandonedCheckouts abandoned checkout locks"
+                            },
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -595,6 +700,33 @@ fun PulseDashboardScreen(
                                 text = "${catalog?.soldCount ?: 0} sold, ${catalog?.reservedCount ?: 0} on hold",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    val missingImagesCount = maxOf(
+                        catalog?.listingsMissingImages ?: 0,
+                        integrity?.listingsMissingImages ?: 0,
+                    )
+                    if (missingImagesCount > 0) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                PulseIcons.Warning,
+                                contentDescription = null,
+                                tint = PulseAmber,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (missingImagesCount == 1) {
+                                    "1 listing missing photos"
+                                } else {
+                                    "$missingImagesCount listings missing photos"
+                                },
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = PulseAmber,
                             )
                         }
                     }
@@ -715,6 +847,29 @@ fun PulseDashboardScreen(
                                 value = "${storage?.imageCount ?: 0} images (${formatMb(storage?.totalStorageMb ?: 0.0)} MB)",
                                 icon = PulseIcons.Storage,
                             )
+                            val storageBreakdown = formatStorageBreakdown(
+                                databaseBytes = storage?.databaseBytes ?: 0L,
+                                vaultBytes = storage?.vaultBytes ?: 0L,
+                            )
+                            if (storageBreakdown != null) {
+                                IntegrityRow(
+                                    label = "DB / Vault Storage",
+                                    value = storageBreakdown,
+                                    icon = PulseIcons.Storage,
+                                )
+                            }
+                            val missingImages = maxOf(
+                                catalog?.listingsMissingImages ?: 0,
+                                integrity?.listingsMissingImages ?: 0,
+                            )
+                            if (missingImages > 0) {
+                                IntegrityRow(
+                                    label = "Missing Photos",
+                                    value = if (missingImages == 1) "1 listing" else "$missingImages listings",
+                                    icon = PulseIcons.Warning,
+                                    isWarning = true,
+                                )
+                            }
                             val (emailText, emailIsWarning) = resolveEmailRelayDisplay(
                                 emailStatus = integrity?.email?.status,
                                 failedCount = integrity?.email?.failedCount ?: 0,
@@ -725,6 +880,15 @@ fun PulseDashboardScreen(
                                 icon = PulseIcons.Email,
                                 isWarning = emailIsWarning,
                             )
+                            val integrityEmailError = integrity?.email?.lastError?.message?.trim().orEmpty()
+                            if (integrityEmailError.isNotEmpty()) {
+                                IntegrityRow(
+                                    label = "Last Email Error",
+                                    value = integrityEmailError,
+                                    icon = PulseIcons.ErrorOutline,
+                                    isWarning = true,
+                                )
+                            }
                             IntegrityRow(
                                 label = "Payment Gateways",
                                 value = buildString {
@@ -747,6 +911,7 @@ fun PulseDashboardScreen(
             }
 
             Spacer(modifier = Modifier.height(24.dp))
+        }
         }
     }
 }
@@ -821,6 +986,9 @@ private fun IntegrityRow(
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             color = if (isWarning) PulseRed else pulseHeadingColor(),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 12.dp),
         )
     }
 }
@@ -1179,4 +1347,15 @@ internal fun formatMb(mb: Double): String {
     val whole = absVal / 10L
     val frac = absVal % 10L
     return "$sign$whole.$frac"
+}
+
+internal fun formatStorageBreakdown(databaseBytes: Long, vaultBytes: Long): String? {
+    val parts = mutableListOf<String>()
+    if (databaseBytes > 0L) {
+        parts.add("DB ${formatMb(databaseBytes / (1024.0 * 1024.0))} MB")
+    }
+    if (vaultBytes > 0L) {
+        parts.add("Vault ${formatMb(vaultBytes / (1024.0 * 1024.0))} MB")
+    }
+    return if (parts.isEmpty()) null else parts.joinToString(" · ")
 }

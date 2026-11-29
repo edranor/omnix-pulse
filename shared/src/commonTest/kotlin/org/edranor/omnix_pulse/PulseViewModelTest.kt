@@ -1,18 +1,11 @@
 /*
  * Copyright (C) 2026 Robert Scott
  *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
+ * SPDX-License-Identifier: MPL-2.0
  *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
 package org.edranor.omnix_pulse
@@ -704,6 +697,92 @@ class PulseViewModelTest {
             assertFalse(vm.uiState.value.testIsSuccess)
             assertTrue(vm.uiState.value.testFeedback?.contains("query strings") == true)
             assertTrue(repo.getConfigs().isEmpty())
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun testSetAutoPollingPersistsAndControlsPollingLoop() = runBlocking {
+        val client = ScriptedHealthClient { _, _, _, _ ->
+            Result.success(HealthResponse() to 10L)
+        }
+        val storage = InMemoryKeyValueStorage()
+        val repo = PulseConfigRepository(storage).apply {
+            saveConfig(
+                StorefrontConnectionConfig(
+                    id = "store_a",
+                    name = "Store A",
+                    url = "https://store-a.example.com",
+                    token = "omnix_pk_a",
+                    isDefault = true,
+                ),
+            )
+        }
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val vm = PulseViewModel(repository = repo, apiClient = client, scopeOverride = testScope)
+            assertTrue(vm.uiState.value.isAutoPolling)
+            assertTrue(vm.isPollingLoopActive())
+
+            vm.setAutoPolling(false)
+            assertFalse(vm.uiState.value.isAutoPolling)
+            assertFalse(repo.isAutoPollingEnabled())
+            assertFalse(vm.isPollingLoopActive(), "Disabling auto-polling should cancel the polling loop")
+
+            // Returning to foreground while paused must not restart the polling loop
+            vm.setAppForeground(false)
+            vm.setAppForeground(true)
+            assertFalse(vm.isPollingLoopActive())
+
+            // Re-enabling auto-polling restarts the loop
+            vm.setAutoPolling(true)
+            assertTrue(vm.uiState.value.isAutoPolling)
+            assertTrue(repo.isAutoPollingEnabled())
+            assertTrue(vm.isPollingLoopActive())
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun testDismissAllAlertsClearsAllQueuedAlerts() = runBlocking {
+        val counts = listOf(0, 1, 0, 1)
+        var idx = 0
+        val client = ScriptedHealthClient { _, _, _, _ ->
+            val dispatchCount = counts.getOrElse(idx++) { 1 }
+            Result.success(
+                HealthResponse(
+                    metrics = StorefrontHealthMetricsDto(
+                        actionQueue = ActionQueueMetricsDto(ordersReadyToDispatch = dispatchCount),
+                    ),
+                ) to 15L,
+            )
+        }
+        val repo = PulseConfigRepository(InMemoryKeyValueStorage()).apply {
+            saveConfig(
+                StorefrontConnectionConfig(
+                    id = "store_a",
+                    name = "Store A",
+                    url = "https://store-a.example.com",
+                    token = "omnix_pk_a",
+                    isDefault = true,
+                ),
+            )
+        }
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val vm = PulseViewModel(repository = repo, apiClient = client, scopeOverride = testScope)
+            awaitCondition { client.callCount == 1 }
+            vm.refresh(forceRefresh = true)
+            awaitCondition { client.callCount == 2 && vm.uiState.value.alerts.size == 1 }
+            vm.refresh(forceRefresh = true)
+            awaitCondition { client.callCount == 3 }
+            vm.refresh(forceRefresh = true)
+            awaitCondition { client.callCount == 4 && vm.uiState.value.alerts.size == 2 }
+
+            vm.dismissAllAlerts()
+            assertTrue(vm.uiState.value.alerts.isEmpty())
         } finally {
             testScope.cancel()
         }

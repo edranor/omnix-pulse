@@ -1,18 +1,11 @@
 /*
  * Copyright (C) 2026 Robert Scott
  *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
+ * SPDX-License-Identifier: MPL-2.0
  *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
 package org.edranor.omnix_pulse.ui
@@ -115,12 +108,14 @@ class PulseViewModel(
         val configs = repository.getConfigs()
         val active = repository.getActiveConfig()
         val interval = repository.getPollingIntervalSeconds()
+        val autoPolling = repository.isAutoPollingEnabled()
 
         _uiState.update { current ->
             current.copy(
                 configs = configs,
                 activeConfig = active,
                 pollingIntervalSeconds = interval,
+                isAutoPolling = autoPolling,
                 isPairingDialogOpen = active == null,
             )
         }
@@ -154,7 +149,8 @@ class PulseViewModel(
 
     private fun startPollingLoop() {
         pollingJob?.cancel()
-        if (!isAppInForeground) return
+        pollingJob = null
+        if (!isAppInForeground || !_uiState.value.isAutoPolling) return
         pollingJob = scope.launch {
             while (isActive) {
                 delay(_uiState.value.pollingIntervalSeconds * 1000L)
@@ -489,9 +485,21 @@ class PulseViewModel(
         startPollingLoop()
     }
 
+    fun setAutoPolling(enabled: Boolean) {
+        repository.setAutoPollingEnabled(enabled)
+        _uiState.update { it.copy(isAutoPolling = enabled) }
+        startPollingLoop()
+    }
+
     fun dismissAlert(alertId: String) {
         _uiState.update { current ->
             current.copy(alerts = current.alerts.filterNot { it.id == alertId })
+        }
+    }
+
+    fun dismissAllAlerts() {
+        _uiState.update { current ->
+            current.copy(alerts = emptyList())
         }
     }
 

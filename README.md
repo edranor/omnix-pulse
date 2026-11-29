@@ -21,7 +21,7 @@
 - **QR & Deep-Link Pairing (`PulsePairingDialog.kt`, `QrScanner`, `DeepLinkBridge.kt`):**
   - Supports both deep-link URIs (`omnixpulse://pair?v=1&name=...&url=...&token=...`) and JSON pairing payloads (`{"v":1,"name":"...","url":"...","token":"..."}`).
   - **Android (`QrScanner.android.kt`):** Built-in `camera2` + `TextureView` + `ImageReader` + ZXing QR scanner (including inverted-luminance fallback for dark-mode QR displays on monitor screens), plus `omnixpulse://pair` Android intent handling.
-  - **iOS (`QrScanner.ios.kt`, `iosApp/iOSApp.swift`):** Opens paired links scanned with the native iPhone Camera app via `.onOpenURL` (`omnixpulse://` URL scheme in `Info.plist`) or manual/clipboard payload entry.
+  - **iOS (`QrScanner.ios.kt`, `iosApp/iOSApp.swift`):** Built-in `AVCaptureSession` + `AVCaptureMetadataOutput` in-app QR scanner, plus `omnixpulse://` deep-link handling via `.onOpenURL` (`Info.plist`) and manual/clipboard payload entry.
   - Supports saving **multiple storefronts**, switching active stores from the pairing dialog, running live latency `Test Ping` checks, and choosing foreground poll intervals (`10s`, `15s` default, `30s`, `60s`).
 - **3-Tier Operational Dashboard (`PulseDashboardScreen.kt`):**
   - **Header & Status Pills:** Storefront status (`ONLINE` / `DEGRADED` / `OFFLINE`), HTTP response latency (`ms`), and BackOffice parity pill (`BO SYNC` / `BO PENDING` / `BO OFFLINE` / `BO DRIFT` / `BO ERROR`).
@@ -65,3 +65,11 @@
 ## Planned / Future Enhancements
 
 - OS background refresh workers (Android `WorkManager`, iOS `BGAppRefreshTask`) and out-of-band push notifications (FCM / APNs) when the app is closed.
+
+---
+
+## License
+
+Copyright © 2026 Robert Scott.
+
+Omnix Pulse is licensed under the [Mozilla Public License 2.0](LICENSE) (`MPL-2.0`).

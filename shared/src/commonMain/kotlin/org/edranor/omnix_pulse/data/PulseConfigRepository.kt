@@ -1,18 +1,11 @@
 /*
  * Copyright (C) 2026 Robert Scott
  *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
+ * SPDX-License-Identifier: MPL-2.0
  *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
 package org.edranor.omnix_pulse.data
@@ -34,6 +27,7 @@ class PulseConfigRepository(
         private const val KEY_CONFIGS = "pulse_storefront_configs"
         private const val KEY_ACTIVE_ID = "pulse_active_config_id"
         private const val KEY_POLLING_INTERVAL = "pulse_polling_interval"
+        private const val KEY_AUTO_POLLING = "pulse_auto_polling"
         private const val DEFAULT_INTERVAL_SECONDS = 15
         const val MIN_POLLING_INTERVAL_SECONDS = 5
         const val MAX_POLLING_INTERVAL_SECONDS = 300
@@ -155,6 +149,13 @@ class PulseConfigRepository(
 
     fun setPollingIntervalSeconds(seconds: Int) {
         storage.putInt(KEY_POLLING_INTERVAL, clampPollingIntervalSeconds(seconds))
+    }
+
+    fun isAutoPollingEnabled(): Boolean =
+        storage.getBoolean(KEY_AUTO_POLLING, true)
+
+    fun setAutoPollingEnabled(enabled: Boolean) {
+        storage.putBoolean(KEY_AUTO_POLLING, enabled)
     }
 
     fun parsePairingPayload(payloadJson: String): PulsePairingPayload? {
