@@ -51,7 +51,7 @@
 # Install Android debug build on connected device / emulator
 ./gradlew :androidApp:installDebug
 
-# Run shared Kotlin unit tests on JVM/Android host (PulseDiffEngineTest, PulseConfigRepositoryTest)
+# Run shared Kotlin unit tests on JVM/Android host (commonTest + androidHostTest)
 ./gradlew :shared:testAndroidHostTest
 
 # Run shared unit tests on iOS Simulator (macOS host)

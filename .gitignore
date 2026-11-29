@@ -17,3 +17,12 @@ captures
 !*.xcworkspace/contents.xcworkspacedata
 **/xcshareddata/WorkspaceSettings.xcsettings
 node_modules/
+
+# Release signing & local secrets
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+keystore.properties
+.env
+.env.*
