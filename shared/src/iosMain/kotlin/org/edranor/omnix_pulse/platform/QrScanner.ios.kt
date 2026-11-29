@@ -57,7 +57,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import kotlinx.cinterop.convert
+import kotlin.concurrent.Volatile
 import kotlinx.cinterop.readValue
 import org.edranor.omnix_pulse.theme.PulseNavy
 import org.edranor.omnix_pulse.theme.pulseHeadingColor
@@ -86,11 +86,10 @@ import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationOpenSettingsURLString
 import platform.UIKit.UIColor
 import platform.UIKit.UIView
-import platform.darwin.DISPATCH_QUEUE_PRIORITY_DEFAULT
 import platform.darwin.NSObject
 import platform.darwin.dispatch_async
-import platform.darwin.dispatch_get_global_queue
 import platform.darwin.dispatch_get_main_queue
+import platform.darwin.dispatch_queue_create
 
 actual val isInAppQrScannerSupported: Boolean = true
 
@@ -297,10 +296,13 @@ private class IosQrPreviewView(
     private val onError: (String) -> Unit,
 ) : UIView(frame = CGRectZero.readValue()) {
 
+    private val sessionQueue = dispatch_queue_create("org.edranor.omnix_pulse.qr_session", null)
     private var captureSession: AVCaptureSession? = null
     private var previewLayer: AVCaptureVideoPreviewLayer? = null
     private var metadataDelegate: QrMetadataDelegate? = null
     private var hasDelivered = false
+    @Volatile
+    private var isStopped = false
 
     init {
         backgroundColor = UIColor.blackColor
@@ -308,6 +310,7 @@ private class IosQrPreviewView(
 
     fun startScanning() {
         if (captureSession != null) return
+        isStopped = false
 
         val device = AVCaptureDevice.defaultDeviceWithMediaType(AVMediaTypeVideo)
         if (device == null) {
@@ -335,6 +338,11 @@ private class IosQrPreviewView(
         }
         session.addOutput(output)
 
+        if (!output.availableMetadataObjectTypes.contains(AVMetadataObjectTypeQRCode)) {
+            onError("QR code scanning is not supported on this device.")
+            return
+        }
+
         val delegate = QrMetadataDelegate { value ->
             if (!hasDelivered) {
                 hasDelivered = true
@@ -354,18 +362,21 @@ private class IosQrPreviewView(
         previewLayer = preview
         captureSession = session
 
-        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT.convert(), 0u)) {
-            session.startRunning()
+        dispatch_async(sessionQueue) {
+            if (!isStopped && !session.running) {
+                session.startRunning()
+            }
         }
     }
 
     fun stopScanning() {
+        isStopped = true
         val session = captureSession ?: return
         captureSession = null
         metadataDelegate = null
         previewLayer?.removeFromSuperlayer()
         previewLayer = null
-        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT.convert(), 0u)) {
+        dispatch_async(sessionQueue) {
             if (session.running) {
                 session.stopRunning()
             }

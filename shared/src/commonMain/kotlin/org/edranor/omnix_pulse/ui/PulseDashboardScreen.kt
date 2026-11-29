@@ -54,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -986,9 +987,12 @@ private fun IntegrityRow(
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             color = if (isWarning) PulseRed else pulseHeadingColor(),
+            textAlign = TextAlign.End,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 12.dp),
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .padding(start = 12.dp),
         )
     }
 }
